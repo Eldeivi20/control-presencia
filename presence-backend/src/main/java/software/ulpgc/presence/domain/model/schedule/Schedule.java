@@ -1,0 +1,11 @@
+package software.ulpgc.presence.domain.model.schedule;
+
+import java.time.LocalDate;
+
+public sealed interface Schedule permits ContinuousSchedule {
+    ScheduleId id();
+
+    String name();
+
+    ExpectedWorkday expectedWorkdayOn(LocalDate date);
+}
