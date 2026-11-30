@@ -14,23 +14,23 @@ import static java.time.DayOfWeek.THURSDAY;
 import static java.time.DayOfWeek.TUESDAY;
 import static java.time.DayOfWeek.WEDNESDAY;
 
-final class ExampleSchedules {
-    static final Shift MORNING = new Shift("Morning", hours(7, 15));
-    static final Shift AFTERNOON = new Shift("Afternoon", hours(15, 23));
-    static final Shift NIGHT = new Shift("Night", hours(23, 7));
-    static final RestDay REST = new RestDay();
-    static final LocalDate FIRST_MONDAY_OF_NOVEMBER = LocalDate.of(2026, 11, 2);
-    static final TimeSlot FULL_DAY_GUARD = TimeSlot.startingAt(LocalTime.of(8, 0), Duration.ofHours(24));
-    static final TimeSlot AFTERNOON_AND_NIGHT_GUARD = hours(15, 8);
+public final class ExampleSchedules {
+    public static final Shift MORNING = new Shift("Morning", hours(7, 15));
+    public static final Shift AFTERNOON = new Shift("Afternoon", hours(15, 23));
+    public static final Shift NIGHT = new Shift("Night", hours(23, 7));
+    public static final RestDay REST = new RestDay();
+    public static final LocalDate FIRST_MONDAY_OF_NOVEMBER = LocalDate.of(2026, 11, 2);
+    public static final TimeSlot FULL_DAY_GUARD = TimeSlot.startingAt(LocalTime.of(8, 0), Duration.ofHours(24));
+    public static final TimeSlot AFTERNOON_AND_NIGHT_GUARD = hours(15, 8);
 
     private ExampleSchedules() {
     }
 
-    static TimeSlot hours(int startHour, int endHour) {
+    public static TimeSlot hours(int startHour, int endHour) {
         return TimeSlot.between(LocalTime.of(startHour, 0), LocalTime.of(endHour, 0));
     }
 
-    static ContinuousSchedule officeFromEightToThree() {
+    public static ContinuousSchedule officeFromEightToThree() {
         return ContinuousSchedule.of(
                 new ScheduleId("office-continuous"),
                 "Head office, Monday to Friday 08:00-15:00",
@@ -38,7 +38,7 @@ final class ExampleSchedules {
                 hours(8, 15));
     }
 
-    static SplitSchedule restaurantForLunchAndDinner() {
+    public static SplitSchedule restaurantForLunchAndDinner() {
         return SplitSchedule.of(
                 new ScheduleId("restaurant-split"),
                 "Restaurant, Tuesday to Sunday 12:00-16:00 and 20:00-24:00",
@@ -46,7 +46,7 @@ final class ExampleSchedules {
                 List.of(hours(12, 16), hours(20, 0)));
     }
 
-    static RotatingShiftSchedule hospitalRotatingShifts() {
+    public static RotatingShiftSchedule hospitalRotatingShifts() {
         return new RotatingShiftSchedule(
                 new ScheduleId("hospital-rotating-shifts"),
                 "Hospital ward, two mornings, two afternoons, two nights and two rest days",
@@ -54,7 +54,7 @@ final class ExampleSchedules {
                 List.of(MORNING, MORNING, AFTERNOON, AFTERNOON, NIGHT, NIGHT, REST, REST));
     }
 
-    static OnCallSchedule hospitalGuardsInNovember() {
+    public static OnCallSchedule hospitalGuardsInNovember() {
         return new OnCallSchedule(
                 new ScheduleId("hospital-guards-november"),
                 "Emergency department guards, November",
