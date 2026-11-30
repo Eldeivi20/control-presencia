@@ -2,7 +2,7 @@ package software.ulpgc.presence.domain.model.schedule;
 
 import java.time.LocalDate;
 
-public sealed interface Schedule permits ContinuousSchedule {
+public sealed interface Schedule permits ContinuousSchedule, SplitSchedule {
     ScheduleId id();
 
     String name();
