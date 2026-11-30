@@ -24,6 +24,17 @@ class TimeIntervalTest {
     @Test
     void disjointIntervalsDoNotOverlap() {
         assertEquals(Duration.ZERO, interval(10, 14).overlapWith(interval(17, 21)));
+        assertFalse(interval(10, 14).overlaps(interval(17, 21)));
+    }
+
+    @Test
+    void intervalsSharingTimeOverlap() {
+        assertTrue(interval(8, 15).overlaps(interval(14, 22)));
+    }
+
+    @Test
+    void intervalsThatOnlyTouchDoNotOverlap() {
+        assertFalse(interval(7, 15).overlaps(interval(15, 23)));
     }
 
     @Test

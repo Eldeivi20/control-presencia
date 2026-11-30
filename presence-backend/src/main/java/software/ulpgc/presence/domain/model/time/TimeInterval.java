@@ -27,4 +27,8 @@ public record TimeInterval(LocalDateTime start, LocalDateTime end) {
         LocalDateTime earliestEnd = end.isBefore(other.end) ? end : other.end;
         return latestStart.isBefore(earliestEnd) ? Duration.between(latestStart, earliestEnd) : Duration.ZERO;
     }
+
+    public boolean overlaps(TimeInterval other) {
+        return overlapWith(other).isPositive();
+    }
 }
