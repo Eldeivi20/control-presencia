@@ -1,6 +1,7 @@
-package software.ulpgc.presence.domain.model;
+package software.ulpgc.presence.domain.model.attendance;
 
 import software.ulpgc.presence.domain.exceptions.NegativeDeviationException;
+import software.ulpgc.presence.domain.model.employee.EmployeeId;
 
 import java.time.Duration;
 import java.time.LocalDate;

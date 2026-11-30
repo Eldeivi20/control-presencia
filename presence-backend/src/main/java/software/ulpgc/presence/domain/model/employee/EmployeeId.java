@@ -1,4 +1,4 @@
-package software.ulpgc.presence.domain.model;
+package software.ulpgc.presence.domain.model.employee;
 
 import static software.ulpgc.presence.domain.model.RequiredValues.requireText;
 

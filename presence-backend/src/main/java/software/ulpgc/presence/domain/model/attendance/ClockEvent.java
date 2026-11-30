@@ -1,4 +1,6 @@
-package software.ulpgc.presence.domain.model;
+package software.ulpgc.presence.domain.model.attendance;
+
+import software.ulpgc.presence.domain.model.employee.EmployeeId;
 
 import java.time.LocalDateTime;
 import java.util.UUID;

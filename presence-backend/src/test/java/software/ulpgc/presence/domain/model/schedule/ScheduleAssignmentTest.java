@@ -1,7 +1,9 @@
-package software.ulpgc.presence.domain.model;
+package software.ulpgc.presence.domain.model.schedule;
 
 import org.junit.jupiter.api.Test;
 import software.ulpgc.presence.domain.exceptions.MissingRequiredValueException;
+import software.ulpgc.presence.domain.model.employee.EmployeeId;
+import software.ulpgc.presence.domain.model.time.DateRange;
 
 import java.time.LocalDate;
 

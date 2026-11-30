@@ -1,4 +1,4 @@
-package software.ulpgc.presence.domain.model;
+package software.ulpgc.presence.domain.model.employee;
 
 import org.junit.jupiter.api.Test;
 import software.ulpgc.presence.domain.exceptions.MissingRequiredValueException;

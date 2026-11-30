@@ -1,4 +1,4 @@
-package software.ulpgc.presence.domain.model;
+package software.ulpgc.presence.domain.model.time;
 
 import software.ulpgc.presence.domain.exceptions.InvalidTimeSlotException;
 
