@@ -2,6 +2,7 @@ package software.ulpgc.presence.domain.model.schedule;
 
 import software.ulpgc.presence.domain.model.time.TimeSlot;
 
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 
@@ -34,5 +35,19 @@ final class ExampleSchedules {
                 "Restaurant, Tuesday to Sunday 12:00-16:00 and 20:00-24:00",
                 WorkingDays.of(TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY),
                 List.of(hours(12, 16), hours(20, 0)));
+    }
+
+    static final Shift MORNING = new Shift("Morning", hours(7, 15));
+    static final Shift AFTERNOON = new Shift("Afternoon", hours(15, 23));
+    static final Shift NIGHT = new Shift("Night", hours(23, 7));
+    static final RestDay REST = new RestDay();
+    static final LocalDate FIRST_MONDAY_OF_NOVEMBER = LocalDate.of(2026, 11, 2);
+
+    static RotatingShiftSchedule hospitalRotatingShifts() {
+        return new RotatingShiftSchedule(
+                new ScheduleId("hospital-rotating-shifts"),
+                "Hospital ward, two mornings, two afternoons, two nights and two rest days",
+                FIRST_MONDAY_OF_NOVEMBER,
+                List.of(MORNING, MORNING, AFTERNOON, AFTERNOON, NIGHT, NIGHT, REST, REST));
     }
 }
