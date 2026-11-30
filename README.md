@@ -51,7 +51,8 @@ El dominio vive en `presence-backend`, en el paquete `software.ulpgc.presence.do
 | `domain.model.time` | Tramos, intervalos y periodos de fechas |
 | `domain.model.employee` | Personas |
 | `domain.model.schedule` | Horarios, turnos, guardias, jornadas esperadas y asignaciones |
-| `domain.model.attendance` | Fichajes e incidencias |
+| `domain.model.attendance` | Fichajes, línea temporal de fichajes, jornadas registradas, estado diario e incidencias |
+| `domain.service` | Servicios de dominio que calculan la presencia |
 | `domain.exceptions` | Errores de dominio |
 
 | Concepto | Clase | Descripción |
@@ -68,6 +69,10 @@ El dominio vive en `presence-backend`, en el paquete `software.ulpgc.presence.do
 | Asignación | `ScheduleAssignment` | Horario (`ScheduleId`) asignado a una persona durante un periodo |
 | Fichaje | `ClockEvent` | Entrada o salida (`ClockEventType`) con fecha, hora, persona y origen (`ClockEventOrigin`) |
 | Incidencia | `Incident`, `IncidentType` | Retraso, salida temprana, ausencia, salida pendiente o trabajo fuera de horario, con su desviación |
+| Línea temporal | `AttendanceTimeline`, `ClockingRules` | Fichajes de una persona en orden cronológico y siempre coherentes. Empareja entradas con salidas y sabe si hay una entrada abierta |
+| Jornada registrada | `WorkdayRecord` | Jornada esperada de una fecha junto con los periodos trabajados y la entrada abierta que le corresponden |
+| Resultado diario | `DailyAttendance`, `DailyStatus` | Estado del día, incidencias, horas trabajadas y desviación |
+| Tolerancia | `PunctualityTolerance` | Margen de puntualidad que se concede en entradas y salidas |
 
 Las reglas de validación se aplican en el propio constructor de cada objeto, de modo que un objeto de dominio nunca existe en un estado inválido. Los errores se expresan con excepciones que heredan de `DomainException`:
 
@@ -87,6 +92,12 @@ Las reglas de validación se aplican en el propio constructor de cada objeto, de
 | `OverlappingShiftsException` | Un turno empieza antes de que termine el del día anterior |
 | `OnCallScheduleWithoutGuardsException` | Un calendario de guardias no contiene ninguna guardia |
 | `OverlappingGuardsException` | Dos guardias se solapan |
+| `InvalidClockEventException` | Clase base de los fichajes incoherentes |
+| `DuplicateClockInException` | Se ficha una entrada teniendo ya una entrada abierta |
+| `ClockOutWithoutClockInException` | Se ficha una salida sin una entrada previa abierta |
+| `ClockEventOutOfOrderException` | El fichaje no es posterior al último registrado |
+| `ClockEventOfAnotherEmployeeException` | Un fichaje de otra persona se mezcla en una línea temporal |
+| `NegativeToleranceException` | La tolerancia de puntualidad es negativa |
 
 ## Tipos de horario soportados
 
@@ -156,6 +167,93 @@ Calendario de guardias (`Guard`) en fechas concretas, cada una con su propio tra
 - Una jornada pertenece a la fecha en la que empieza. El turno de noche del 6 de noviembre y la guardia del sábado 7 cuentan en esos días aunque terminen al día siguiente.
 - Un tramo dura más de cero horas y como máximo 24. Si la hora de fin es anterior o igual a la de inicio, el tramo termina al día siguiente.
 - Los cuatro ejemplos están en `ExampleSchedules`, dentro de los tests. `ScheduleTypesTest` comprueba que, en una misma fecha, cada tipo aplica sus propias reglas: el sábado 7 de noviembre se esperan 0, 8, 8 y 24 horas respectivamente.
+
+## Reglas de fichaje y cálculo de presencia
+
+El cálculo vive en el paquete `domain.service` y se reparte entre tres servicios de dominio, cada uno con una única responsabilidad:
+
+| Servicio | Responsabilidad |
+|---|---|
+| `WorkdayAttribution` | Decide a qué jornada pertenece cada periodo trabajado |
+| `WorkdayEvaluator` | Evalúa una jornada: sus incidencias y su estado |
+| `PresenceEvaluator` | Evalúa a una persona día a día durante un periodo, combinando los dos anteriores |
+
+Ninguno de ellos conoce la base de datos ni el reloj del sistema. Reciben los fichajes, las jornadas esperadas y el instante de la evaluación, lo que los hace deterministas y fáciles de probar.
+
+### Secuencia de fichajes
+
+`ClockingRules` define cuándo un fichaje puede seguir al anterior, y `AttendanceTimeline` garantiza que la secuencia completa de una persona cumple siempre esas reglas:
+
+| Situación | Resultado |
+|---|---|
+| Entrada sin ninguna entrada abierta | Se acepta |
+| Salida con una entrada abierta | Se acepta y cierra el periodo trabajado |
+| Entrada teniendo ya una entrada abierta | `DuplicateClockInException` (fichaje duplicado) |
+| Salida sin una entrada previa abierta | `ClockOutWithoutClockInException` |
+| Fichaje anterior o simultáneo al último registrado | `ClockEventOutOfOrderException` |
+
+Los fichajes solo se añaden al final de la secuencia y nunca se modifican, de modo que el historial es auditable. Cada entrada con su salida forma un periodo trabajado, y una entrada sin salida es la entrada abierta que indica que la persona está presente.
+
+### A qué jornada pertenece un periodo trabajado
+
+Cada periodo trabajado se asigna a la jornada esperada con la que más se solapa, de entre la del día de la entrada, la del día anterior y la del día siguiente. Si no se solapa con ninguna, pertenece al día en que se fichó la entrada. Así, la enfermera que entra a las 00:10 para el turno de noche que empezó a las 23:00 del día anterior tiene un retraso de 70 minutos en esa noche, y no un trabajo fuera de horario al día siguiente. Una entrada abierta se asigna del mismo modo, considerando lo trabajado hasta el momento de la evaluación, con un máximo de 24 horas.
+
+### Tolerancia de puntualidad
+
+`PunctualityTolerance` define el margen que se concede en las entradas y en las salidas. En los ejemplos es de 5 minutos: entrar a las 08:04 en un horario de 08:00 no es un retraso, y entrar a las 08:20 es un retraso de 20 minutos.
+
+### Incidencias
+
+Las incidencias se calculan a partir de los fichajes cada vez que se evalúa una jornada, y no se almacenan. Cada tramo esperado se evalúa por separado, por lo que en un horario partido también cuenta el retraso al volver de la pausa.
+
+| Incidencia | Cuándo aparece | Desviación |
+|---|---|---|
+| `LATE_ARRIVAL` (retraso) | La primera entrada de un tramo es posterior a su inicio más la tolerancia | Tiempo de retraso |
+| `EARLY_DEPARTURE` (salida temprana) | Terminado el tramo, la última salida fue anterior a su fin menos la tolerancia | Tiempo que faltó |
+| `ABSENCE` (ausencia) | Pasado el inicio de un tramo más la tolerancia, no hay ninguna entrada en él | Duración del tramo |
+| `MISSING_CLOCK_OUT` (salida pendiente) | La persona sigue dentro después del fin de su jornada más la tolerancia | Ninguna |
+| `WORK_OUTSIDE_SCHEDULE` (trabajo fuera de horario) | Un periodo trabajado no se solapa con ningún tramo esperado | Duración del periodo |
+
+### Estado diario
+
+`DailyStatus` resume cada jornada con un único estado. Se comprueban en este orden:
+
+| Estado | Significado |
+|---|---|
+| `PRESENT` (presente) | Tiene una entrada abierta y su jornada no ha terminado |
+| `PENDING_CLOCK_OUT` (salida pendiente) | Tiene una entrada abierta y su jornada ya terminó |
+| `COMPLIANT` (conforme) | Ha trabajado y no tiene incidencias |
+| `WITH_INCIDENTS` (con incidencias) | Ha trabajado y tiene alguna incidencia |
+| `REST_DAY` (descanso) | No se esperaba trabajo y no ha trabajado |
+| `ABSENT` (ausente) | Se esperaba trabajo, ya debía haber empezado y no ha fichado |
+| `NOT_STARTED` (sin empezar) | Se espera trabajo más tarde y todavía no ha fichado |
+
+### Horas trabajadas y desviación
+
+Las horas trabajadas son la suma de los periodos cerrados, con entrada y salida, asignados a la jornada. Una entrada abierta no suma hasta que se ficha la salida. La desviación es la diferencia entre lo trabajado y lo esperado: positiva si se ha trabajado de más y negativa si se ha trabajado de menos.
+
+### Casos verificados
+
+`WorkdayEvaluatorTest` y `PresenceEvaluatorTest` recorren los casos principales con los horarios de ejemplo y 5 minutos de tolerancia:
+
+| Caso | Resultado |
+|---|---|
+| Oficina: entrada a las 07:58 y salida a las 15:02 | Conforme, 7 h 4 min trabajadas y desviación de +4 min |
+| Oficina: entrada a las 08:20 y salida a las 15:00 | Retraso de 20 minutos |
+| Oficina: ningún fichaje a las 18:00 | Ausente, con una desviación de −7 h |
+| Oficina: entrada a las 07:55 y siguen dentro a las 16:00 | Salida pendiente |
+| Restaurante: vuelve a las 20:15 para las cenas | Retraso de 15 minutos en el segundo tramo |
+| Restaurante: no vuelve para las cenas | Ausencia de 4 horas en ese tramo |
+| Hospital: turno de noche de 22:50 a 07:05 | Conforme en el día en que empezó el turno |
+| Hospital: entrada a las 00:10 para el turno de noche | Retraso de 70 minutos en la noche anterior |
+| Urgencias: guardia de 24 horas cubierta de 07:55 a 08:10 | Conforme, con una desviación de +15 min |
+
+### Límites conocidos de estas reglas
+
+- Un fichaje olvidado bloquea el siguiente: si una persona no fichó la salida, no puede fichar una nueva entrada hasta que esa salida se registre con un fichaje de corrección.
+- La salida temprana solo se juzga cuando termina el tramo, porque hasta entonces la persona puede volver.
+- La tolerancia es la misma para todos los horarios y todas las personas.
+- Las horas extra de un periodo que se solapa con la jornada no generan incidencia: solo aumentan la desviación.
 
 ## Cómo compilar
 
