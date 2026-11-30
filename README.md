@@ -10,13 +10,14 @@ Construir un backend y tres aplicaciones frontend diferenciadas que permitan:
 - Definir horarios de distintos tipos y asignarlos a personas durante un periodo.
 - Evaluar los fichajes contra el horario asignado y consultar el estado resultante: presencia actual, ausencias, retrasos, salidas tempranas, horas trabajadas e incidencias.
 
-El sistema soporta como mínimo tres familias de horario:
+El sistema soporta las tres familias de horario exigidas, modeladas con cuatro tipos:
 
 | Tipo | Ejemplo |
 |---|---|
-| Horario corrido | Oficina de 08:00 a 15:00 |
-| Horario partido | Restaurante de 10:00 a 14:00 y de 17:00 a 21:00 |
-| Turnos y guardias | Hospital con turnos rotatorios de mañana, tarde y noche, y guardias de 24 horas |
+| Horario corrido | Oficina de lunes a viernes de 08:00 a 15:00 |
+| Horario partido | Restaurante de martes a domingo de 12:00 a 16:00 y de 20:00 a 24:00 |
+| Turnos rotatorios | Planta de hospital con dos mañanas, dos tardes, dos noches y dos días de descanso |
+| Guardias | Urgencias de hospital con guardias de 24 horas en fin de semana y de 17 horas entre semana |
 
 ## Decisiones tecnológicas
 
@@ -43,14 +44,27 @@ El sistema soporta como mínimo tres familias de horario:
 
 ## Modelo de dominio
 
-El dominio vive en `presence-backend`, en el paquete `software.ulpgc.presence.domain`, y no depende de ninguna librería externa.
+El dominio vive en `presence-backend`, en el paquete `software.ulpgc.presence.domain`, y no depende de ninguna librería externa. El modelo se organiza en subpaquetes por concepto:
+
+| Paquete | Contenido |
+|---|---|
+| `domain.model.time` | Tramos, intervalos y periodos de fechas |
+| `domain.model.employee` | Personas |
+| `domain.model.schedule` | Horarios, turnos, guardias, jornadas esperadas y asignaciones |
+| `domain.model.attendance` | Fichajes e incidencias |
+| `domain.exceptions` | Errores de dominio |
 
 | Concepto | Clase | Descripción |
 |---|---|---|
 | Persona | `Employee`, `EmployeeId` | Persona de prueba identificada por un código, con un nombre visible y su centro de trabajo |
 | Tramo horario | `TimeSlot` | Hora de inicio y duración. Permite tramos que cruzan la medianoche y guardias de 24 horas |
-| Intervalo concreto | `TimeInterval` | Tramo situado en una fecha. Calcula duración, pertenencia y solapamiento con otro intervalo |
+| Intervalo concreto | `TimeInterval`, `TimeIntervals` | Tramo situado en una fecha. Calcula duración, pertenencia y solapamiento con otros intervalos |
 | Periodo | `DateRange` | Rango de fechas con ambos extremos incluidos |
+| Horario | `Schedule` | Interfaz sellada que implementan los cuatro tipos de horario |
+| Jornada esperada | `ExpectedWorkday` | Intervalos que un horario espera que se trabajen en una fecha. Está vacía en los días de descanso |
+| Semana laboral | `WorkingDays`, `WeeklyTimetable` | Días laborables de la semana y tramos diarios que se repiten en ellos |
+| Turno | `Shift`, `RestDay`, `RotationDay` | Turno con nombre o día de descanso dentro de una rotación |
+| Guardia | `Guard` | Tramo de guardia que empieza en una fecha concreta |
 | Asignación | `ScheduleAssignment` | Horario (`ScheduleId`) asignado a una persona durante un periodo |
 | Fichaje | `ClockEvent` | Entrada o salida (`ClockEventType`) con fecha, hora, persona y origen (`ClockEventOrigin`) |
 | Incidencia | `Incident`, `IncidentType` | Retraso, salida temprana, ausencia, salida pendiente o trabajo fuera de horario, con su desviación |
@@ -64,6 +78,84 @@ Las reglas de validación se aplican en el propio constructor de cada objeto, de
 | `InvalidTimeIntervalException` | El intervalo no empieza antes de terminar |
 | `InvalidDateRangeException` | El periodo termina antes de empezar |
 | `NegativeDeviationException` | La desviación de una incidencia es negativa |
+| `InvalidScheduleException` | Clase base de los errores al definir un horario |
+| `NoWorkingDaysException` | Un horario semanal no tiene ningún día laborable |
+| `OverlappingTimeSlotsException` | Los tramos diarios se solapan entre sí o con el primer tramo del día siguiente |
+| `ContinuousScheduleNeedsOneSlotException` | Un horario corrido no tiene exactamente un tramo diario |
+| `SplitScheduleNeedsTwoSlotsException` | Un horario partido tiene menos de dos tramos diarios |
+| `RotationWithoutShiftsException` | Una rotación no contiene ningún turno de trabajo |
+| `OverlappingShiftsException` | Un turno empieza antes de que termine el del día anterior |
+| `OnCallScheduleWithoutGuardsException` | Un calendario de guardias no contiene ninguna guardia |
+| `OverlappingGuardsException` | Dos guardias se solapan |
+
+## Tipos de horario soportados
+
+Todos los horarios implementan la interfaz sellada `Schedule`, que responde a una única pregunta: qué jornada se espera en una fecha (`expectedWorkdayOn(LocalDate)`). Cada tipo la responde con sus propias reglas. Así, el resto de la aplicación no necesita saber de qué tipo es un horario, y las reglas de horario corrido, partido, turno y guardia quedan cada una en su clase en lugar de repartidas en condicionales.
+
+```mermaid
+classDiagram
+    class Schedule {
+        <<sealed interface>>
+        id() ScheduleId
+        name() String
+        expectedWorkdayOn(LocalDate) ExpectedWorkday
+    }
+    class RotationDay {
+        <<sealed interface>>
+        isWorkingDay() boolean
+        expectedWorkdayOn(LocalDate) ExpectedWorkday
+    }
+    Schedule <|.. ContinuousSchedule
+    Schedule <|.. SplitSchedule
+    Schedule <|.. RotatingShiftSchedule
+    Schedule <|.. OnCallSchedule
+    ContinuousSchedule *-- WeeklyTimetable
+    SplitSchedule *-- WeeklyTimetable
+    WeeklyTimetable *-- WorkingDays
+    WeeklyTimetable *-- TimeSlot
+    RotatingShiftSchedule *-- RotationDay
+    RotationDay <|.. Shift
+    RotationDay <|.. RestDay
+    Shift *-- TimeSlot
+    OnCallSchedule *-- Guard
+    Guard *-- TimeSlot
+```
+
+La interfaz es sellada para que el compilador conozca todos los tipos de horario. Los adaptadores que traduzcan horarios a JSON o a SQLite podrán usar un `switch` exhaustivo, y si en el futuro se añade un tipo nuevo, el proyecto no compilará hasta que todos los adaptadores lo soporten. El horario corrido y el partido comparten su comportamiento por composición, a través de `WeeklyTimetable`, y no por herencia.
+
+### Horario corrido: `ContinuousSchedule`
+
+Un único tramo diario que se repite los días laborables de la semana.
+
+- **Ejemplo:** oficina de lunes a viernes de 08:00 a 15:00. El lunes se esperan 7 horas seguidas y el sábado es día de descanso.
+- **Regla:** exactamente un tramo diario.
+
+### Horario partido: `SplitSchedule`
+
+Dos o más tramos diarios que se repiten los días laborables de la semana. Comparte `WeeklyTimetable` con el horario corrido. Lo único que cambia es la regla sobre el número de tramos.
+
+- **Ejemplo:** restaurante de martes a domingo, con comidas de 12:00 a 16:00 y cenas de 20:00 a 24:00. Se esperan 8 horas en dos intervalos, y los lunes está cerrado.
+- **Reglas:** al menos dos tramos, ordenados por hora de inicio, que no pueden solaparse entre sí ni invadir el primer tramo del día siguiente.
+
+### Turnos rotatorios: `RotatingShiftSchedule`
+
+Un ciclo de días (`RotationDay`) que se repite a partir de una fecha de inicio. Cada día del ciclo es un turno con nombre (`Shift`) o un descanso (`RestDay`). La posición de una fecha en el ciclo son los días transcurridos desde el inicio, módulo la longitud del ciclo, así que también funciona con fechas anteriores al inicio.
+
+- **Ejemplo:** planta de hospital desde el lunes 2 de noviembre de 2026 con el ciclo mañana (07:00 a 15:00), mañana, tarde (15:00 a 23:00), tarde, noche (23:00 a 07:00), noche, descanso y descanso. El 6 de noviembre toca noche, de 23:00 a 07:00 del día 7. El 10 de noviembre el ciclo vuelve a empezar.
+- **Reglas:** al menos un turno de trabajo, y ningún turno puede empezar antes de que termine el del día anterior.
+
+### Guardias: `OnCallSchedule`
+
+Calendario de guardias (`Guard`) en fechas concretas, cada una con su propio tramo, que puede durar 24 horas o cruzar la medianoche.
+
+- **Ejemplo:** urgencias de hospital en noviembre de 2026, con guardias de 24 horas los sábados 7 y 28 (de 08:00 a 08:00 del día siguiente) y una guardia de 17 horas el miércoles 18 (de 15:00 a 08:00 del día siguiente).
+- **Reglas:** al menos una guardia, y las guardias no pueden solaparse.
+
+### Reglas comunes a todos los tipos
+
+- Una jornada pertenece a la fecha en la que empieza. El turno de noche del 6 de noviembre y la guardia del sábado 7 cuentan en esos días aunque terminen al día siguiente.
+- Un tramo dura más de cero horas y como máximo 24. Si la hora de fin es anterior o igual a la de inicio, el tramo termina al día siguiente.
+- Los cuatro ejemplos están en `ExampleSchedules`, dentro de los tests. `ScheduleTypesTest` comprueba que, en una misma fecha, cada tipo aplica sus propias reglas: el sábado 7 de noviembre se esperan 0, 8, 8 y 24 horas respectivamente.
 
 ## Cómo compilar
 
