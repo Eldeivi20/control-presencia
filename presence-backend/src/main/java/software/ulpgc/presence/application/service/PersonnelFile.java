@@ -22,4 +22,10 @@ public record PersonnelFile(Employee employee, AttendanceTimeline timeline, Sche
     public List<DailyAttendance> attendanceIn(DateRange period, PresenceEvaluator evaluator, LocalDateTime now) {
         return evaluator.evaluatePeriod(timeline, plan, period, now);
     }
+
+    public List<DailyAttendance> scheduledAttendanceIn(DateRange period, PresenceEvaluator evaluator, LocalDateTime now) {
+        return attendanceIn(period, evaluator, now).stream()
+                .filter(day -> plan.covers(day.date()))
+                .toList();
+    }
 }

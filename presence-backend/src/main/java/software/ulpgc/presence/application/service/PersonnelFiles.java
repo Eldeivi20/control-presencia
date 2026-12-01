@@ -38,6 +38,12 @@ public class PersonnelFiles {
         return fileOf(employee(employeeId));
     }
 
+    public List<PersonnelFile> all() {
+        return employees.findAll().stream()
+                .map(this::fileOf)
+                .toList();
+    }
+
     public Employee employee(EmployeeId employeeId) {
         return employees.findById(employeeId).orElseThrow(() -> new EmployeeNotFoundException(employeeId));
     }
