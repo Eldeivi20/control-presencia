@@ -40,6 +40,7 @@ import software.ulpgc.presence.infrastructure.persistence.sqlite.SqliteClockEven
 import software.ulpgc.presence.infrastructure.persistence.sqlite.SqliteDatabase;
 import software.ulpgc.presence.infrastructure.persistence.sqlite.SqliteEmployeeRepository;
 import software.ulpgc.presence.infrastructure.persistence.sqlite.SqliteScheduleRepository;
+import software.ulpgc.presence.infrastructure.seed.InitialDataLoader;
 
 import java.nio.file.Path;
 
@@ -56,7 +57,8 @@ public record PresenceUseCases(
         QueryClockEventsUseCase queryClockEvents,
         QueryIncidentsUseCase queryIncidents,
         QueryDailyOverviewUseCase queryDailyOverview,
-        QueryAuditTrailUseCase queryAuditTrail) {
+        QueryAuditTrailUseCase queryAuditTrail,
+        InitialDataLoader initialDataLoader) {
 
     public static PresenceUseCases wiredOverSqlite(Path databaseFile, TimeProvider timeProvider, PunctualityTolerance tolerance) {
         SqliteDatabase database = SqliteDatabase.openWithSchema(databaseFile);
@@ -67,19 +69,28 @@ public record PresenceUseCases(
         SqliteAuditTrail auditTrail = new SqliteAuditTrail(database);
         PersonnelFiles personnelFiles = new PersonnelFiles(employees, schedules, assignments, clockEvents);
         PresenceEvaluator evaluator = new PresenceEvaluator(tolerance);
+
+        RegisterEmployeeUseCase registerEmployee = new AuditedEmployeeRegistration(new RegisterEmployeeService(employees), auditTrail, timeProvider);
+        ListEmployeesUseCase listEmployees = new ListEmployeesService(employees);
+        DefineScheduleUseCase defineSchedule = new AuditedScheduleDefinition(new DefineScheduleService(schedules), auditTrail, timeProvider);
+        AssignScheduleUseCase assignSchedule = new AuditedScheduleAssignment(new AssignScheduleService(personnelFiles, assignments), auditTrail, timeProvider);
+        RegisterClockEventUseCase registerClockEvent = new AuditedClockEventRegistration(
+                new RegisterClockEventService(personnelFiles, clockEvents, timeProvider), auditTrail, timeProvider);
+
         return new PresenceUseCases(
-                new AuditedEmployeeRegistration(new RegisterEmployeeService(employees), auditTrail, timeProvider),
-                new ListEmployeesService(employees),
-                new AuditedScheduleDefinition(new DefineScheduleService(schedules), auditTrail, timeProvider),
+                registerEmployee,
+                listEmployees,
+                defineSchedule,
                 new ListSchedulesService(schedules),
-                new AuditedScheduleAssignment(new AssignScheduleService(personnelFiles, assignments), auditTrail, timeProvider),
+                assignSchedule,
                 new ListAssignmentsService(personnelFiles),
-                new AuditedClockEventRegistration(new RegisterClockEventService(personnelFiles, clockEvents, timeProvider), auditTrail, timeProvider),
+                registerClockEvent,
                 new GetCurrentPresenceService(personnelFiles, evaluator, timeProvider),
                 new QueryAttendanceService(personnelFiles, evaluator, timeProvider),
                 new QueryClockEventsService(personnelFiles),
                 new QueryIncidentsService(personnelFiles, evaluator, timeProvider),
                 new QueryDailyOverviewService(personnelFiles, evaluator, timeProvider),
-                new QueryAuditTrailService(auditTrail));
+                new QueryAuditTrailService(auditTrail),
+                new InitialDataLoader(listEmployees, registerEmployee, defineSchedule, assignSchedule, registerClockEvent, timeProvider));
     }
 }
