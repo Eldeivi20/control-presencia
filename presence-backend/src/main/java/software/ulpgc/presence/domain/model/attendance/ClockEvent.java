@@ -16,12 +16,16 @@ public record ClockEvent(UUID id, EmployeeId employeeId, LocalDateTime occurredA
         origin = requirePresent(origin, "clock event origin");
     }
 
+    public static ClockEvent of(EmployeeId employeeId, LocalDateTime occurredAt, ClockEventType type, ClockEventOrigin origin) {
+        return new ClockEvent(UUID.randomUUID(), employeeId, occurredAt, type, origin);
+    }
+
     public static ClockEvent clockIn(EmployeeId employeeId, LocalDateTime occurredAt, ClockEventOrigin origin) {
-        return new ClockEvent(UUID.randomUUID(), employeeId, occurredAt, ClockEventType.CLOCK_IN, origin);
+        return of(employeeId, occurredAt, ClockEventType.CLOCK_IN, origin);
     }
 
     public static ClockEvent clockOut(EmployeeId employeeId, LocalDateTime occurredAt, ClockEventOrigin origin) {
-        return new ClockEvent(UUID.randomUUID(), employeeId, occurredAt, ClockEventType.CLOCK_OUT, origin);
+        return of(employeeId, occurredAt, ClockEventType.CLOCK_OUT, origin);
     }
 
     public boolean isClockIn() {
