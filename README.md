@@ -262,7 +262,7 @@ Las horas trabajadas son la suma de los periodos cerrados, con entrada y salida,
 
 ## Arquitectura interna del backend
 
-El backend sigue una arquitectura hexagonal de puertos y adaptadores. Las dependencias apuntan siempre hacia el dominio: el dominio no conoce la aplicación, y la aplicación solo conoce el dominio y sus propios puertos. Los adaptadores HTTP y SQLite se añaden en las fases 6 y 7.
+El backend sigue una arquitectura hexagonal de puertos y adaptadores. Las dependencias apuntan siempre hacia el dominio: el dominio no conoce la aplicación, y la aplicación solo conoce el dominio y sus propios puertos. Los adaptadores de salida en SQLite ya están implementados, y el adaptador de entrada HTTP se añade en la fase 7. `ArchitectureRulesTest` comprueba estas reglas de dependencia automáticamente, leyendo el código fuente de cada capa.
 
 ```mermaid
 flowchart LR
@@ -302,7 +302,11 @@ flowchart LR
 | Aplicación | `application.service` | Implementación de los casos de uso |
 | Aplicación | `application.audit` | Auditoría de las modificaciones mediante decoradores |
 | Aplicación | `application.exceptions` | Errores de la aplicación: elementos inexistentes o duplicados |
-| Infraestructura | `infrastructure.*` | Adaptadores HTTP y SQLite (fases 6 y 7) |
+| Infraestructura | `infrastructure.persistence.sqlite` | Adaptadores de salida que guardan los datos en SQLite |
+| Infraestructura | `infrastructure.time` | Adaptador de salida del reloj del sistema |
+| Infraestructura | `infrastructure.seed` | Carga de los datos iniciales de prueba |
+| Infraestructura | `infrastructure.wiring` | Raíz de composición: crea los adaptadores, los casos de uso y sus decoradores, y los conecta |
+| Infraestructura | `infrastructure.http` | Adaptador de entrada HTTP (fase 7) |
 
 ### Casos de uso
 
@@ -388,6 +392,137 @@ Los casos de uso se prueban con implementaciones en memoria de los puertos de sa
 - No hay control de concurrencia: dos fichajes simultáneos de la misma persona podrían validarse a la vez.
 - Cada consulta carga la línea temporal completa de la persona. Con volúmenes grandes convendría cargar solo una ventana de fechas.
 - No hay autenticación ni permisos: cualquier cliente puede usar cualquier caso de uso.
+
+## Persistencia en SQLite
+
+Cada puerto de salida tiene su adaptador en `infrastructure.persistence.sqlite`. Todos comparten `SqliteDatabase`, que abre las conexiones con las claves foráneas activadas y ejecuta cada escritura dentro de una transacción, de modo que si algo falla no queda nada a medias.
+
+| Puerto de salida | Adaptador | Tablas |
+|---|---|---|
+| `EmployeeRepository` | `SqliteEmployeeRepository` | `employees` |
+| `ScheduleRepository` | `SqliteScheduleRepository` | `schedules`, `schedule_daily_slots`, `schedule_rotation_days` y `schedule_guards` |
+| `AssignmentRepository` | `SqliteAssignmentRepository` | `schedule_assignments` |
+| `ClockEventStore` | `SqliteClockEventStore` | `clock_events` |
+| `AuditTrail` | `SqliteAuditTrail` | `audit_trail` |
+| `TimeProvider` | `SystemTimeProvider`, en `infrastructure.time` | Reloj del sistema en la zona horaria configurada |
+
+`SqliteSchema` crea las tablas al arrancar si todavía no existen, así que basta con borrar el fichero de la base de datos para empezar de cero. Por defecto el fichero es `data/presence.db`, dentro de una carpeta que `.gitignore` excluye del repositorio. La ruta se podrá configurar al arrancar el backend, en la fase 7.
+
+`PresenceUseCases`, en `infrastructure.wiring`, es la raíz de composición: crea la base de datos y los adaptadores, construye cada caso de uso con sus dependencias, lo envuelve en su decorador de auditoría cuando modifica datos y expone los trece casos de uso a través de sus puertos de entrada.
+
+### Esquema de la base de datos
+
+```mermaid
+erDiagram
+    employees ||--o{ schedule_assignments : "tiene asignados"
+    schedules ||--o{ schedule_assignments : "se asigna en"
+    schedules ||--o{ schedule_daily_slots : "corrido y partido"
+    schedules ||--o{ schedule_rotation_days : "turnos rotatorios"
+    schedules ||--o{ schedule_guards : "guardias"
+    employees ||--o{ clock_events : "ficha"
+    employees {
+        TEXT id PK
+        TEXT display_name
+        TEXT work_center
+    }
+    schedules {
+        TEXT id PK
+        TEXT name
+        TEXT type
+        TEXT working_days
+        TEXT cycle_start
+    }
+    schedule_daily_slots {
+        TEXT schedule_id FK
+        INTEGER position
+        TEXT start_time
+        TEXT length
+    }
+    schedule_rotation_days {
+        TEXT schedule_id FK
+        INTEGER position
+        TEXT shift_name
+        TEXT start_time
+        TEXT length
+    }
+    schedule_guards {
+        TEXT schedule_id FK
+        TEXT guard_date
+        TEXT start_time
+        TEXT length
+    }
+    schedule_assignments {
+        TEXT employee_id FK
+        TEXT schedule_id FK
+        TEXT start_date
+        TEXT end_date
+    }
+    clock_events {
+        TEXT id PK
+        TEXT employee_id FK
+        TEXT occurred_at
+        TEXT type
+        TEXT origin
+    }
+    audit_trail {
+        INTEGER id PK
+        TEXT recorded_at
+        TEXT action
+        TEXT subject
+        TEXT detail
+    }
+```
+
+Las fechas se guardan como `2026-11-23`, las horas como `08:00`, las duraciones en formato ISO-8601 (`PT8H`, `PT24H`) y los instantes como `2026-11-23T07:58:00`, un formato que se ordena correctamente como texto y permite consultar por rangos.
+
+### Cómo se guarda cada tipo de horario
+
+| Tipo | Fila en `schedules` | Detalle |
+|---|---|---|
+| Corrido (`CONTINUOUS`) | Días laborables en `working_days` | Un único tramo en `schedule_daily_slots` |
+| Partido (`SPLIT`) | Días laborables en `working_days` | Dos o más tramos en `schedule_daily_slots` |
+| Turnos rotatorios (`ROTATING_SHIFTS`) | Inicio del ciclo en `cycle_start` | Una fila por día del ciclo en `schedule_rotation_days`. Los descansos no tienen turno |
+| Guardias (`ON_CALL`) | Sin datos adicionales | Una fila por guardia en `schedule_guards` |
+
+`SqliteScheduleRepository` guarda cada tipo con un `switch` exhaustivo sobre la interfaz sellada `Schedule`. Si se añadiera un tipo de horario nuevo, el adaptador no compilaría hasta saber guardarlo.
+
+### Trazabilidad
+
+- Las tablas `clock_events` y `audit_trail` solo admiten inserciones: unos disparadores de la base de datos rechazan cualquier `UPDATE` o `DELETE`, de modo que un fichaje no se puede modificar ni borrar, ni siquiera desde fuera de la aplicación. Las correcciones se registran como fichajes nuevos con origen `MANUAL_CORRECTION`.
+- Cada fichaje guarda su origen: `ATTENDANCE_APP`, `MANUAL_CORRECTION`, `HTTP_API` o `INITIAL_DATA`.
+- Cada alta de persona, definición de horario, asignación y fichaje deja una entrada en `audit_trail` con el instante en que se registró.
+- Las claves foráneas impiden guardar fichajes o asignaciones de personas u horarios que no existen.
+
+### Verificación de la persistencia
+
+| Prueba | Qué comprueba |
+|---|---|
+| `SqliteDatabaseTest` | Que el esquema se puede crear varias veces, que los datos siguen tras reabrir el fichero, que una escritura fallida no deja nada a medias, y que funcionan los disparadores y las claves foráneas |
+| `SqliteEmployeeRepositoryTest`, `SqliteScheduleRepositoryTest` y `SqliteAssignmentRepositoryTest` | Que cada repositorio guarda y recupera los objetos de dominio sin perder información, incluidos los cuatro tipos de horario |
+| `SqliteClockEventStoreTest` y `SqliteAuditTrailTest` | Que los fichajes y la auditoría se guardan completos y se consultan en orden y por periodo |
+| `PersistenceAcrossRestartTest` | Que personas, horarios, asignaciones, la entrada abierta y la auditoría siguen ahí al volver a arrancar el backend sobre el mismo fichero |
+| `ArchitectureRulesTest` | Que el dominio y la aplicación no dependen de la infraestructura ni de ninguna librería externa |
+
+### Límites conocidos de la persistencia
+
+- No hay migraciones de esquema: las tablas solo se crean si no existen, así que un cambio de esquema obliga a borrar la base de datos.
+- SQLite admite un único escritor a la vez. Para muchos fichajes simultáneos convendría un servidor de base de datos.
+
+## Datos iniciales
+
+Al arrancar sobre una base de datos sin personas, `InitialDataLoader` carga unos datos de prueba. Todas las fechas se calculan a partir del día del arranque, por lo que la demostración funciona sea cual sea la fecha. Los datos se cargan a través de los casos de uso, así que pasan las mismas validaciones que cualquier otro dato y quedan auditados. No contienen datos personales reales.
+
+| Código | Persona | Centro | Horario asignado |
+|---|---|---|---|
+| `EMP-001` | Oficinista de prueba | Oficina central | Oficina: lunes a viernes de 08:00 a 15:00 |
+| `EMP-002` | Camarero de prueba | Restaurante | Restaurante: martes a domingo de 12:00 a 16:00 y de 20:00 a 24:00 |
+| `EMP-003` | Enfermera de prueba | Hospital: planta | Planta de hospital: dos mañanas, dos tardes, dos noches y dos descansos |
+| `EMP-004` | Médico de guardia de prueba | Hospital: urgencias | Urgencias: guardias de 24 horas los sábados y de 17 horas los miércoles |
+| `EMP-005` | Persona sin horario asignado | Oficina central | Ninguno, para poder probar el error de horario no asignado |
+
+- Las asignaciones cubren desde 28 días antes del arranque hasta 180 días después.
+- Se generan los fichajes de los 14 días anteriores a partir de la jornada esperada de cada persona, con origen `INITIAL_DATA`. Normalmente cada persona entra 3 minutos antes y sale 2 minutos después, pero hace 2 días llegó 18 minutos tarde, hace 5 días salió 45 minutos antes y hace 8 días no vino. Así, la consulta muestra incidencias desde el primer momento.
+- Si al arrancar todavía no ha terminado un turno de noche o una guardia del día anterior, su entrada queda abierta y la persona aparece como presente.
 
 ## Cómo compilar
 
