@@ -67,6 +67,7 @@ El dominio vive en `presence-backend`, en el paquete `software.ulpgc.presence.do
 | Turno | `Shift`, `RestDay`, `RotationDay` | Turno con nombre o día de descanso dentro de una rotación |
 | Guardia | `Guard` | Tramo de guardia que empieza en una fecha concreta |
 | Asignación | `ScheduleAssignment` | Horario (`ScheduleId`) asignado a una persona durante un periodo |
+| Plan de horarios | `SchedulePlan` | Asignaciones de una persona con sus horarios. Indica qué jornada se espera cada día y garantiza que las asignaciones no se solapan |
 | Fichaje | `ClockEvent` | Entrada o salida (`ClockEventType`) con fecha, hora, persona y origen (`ClockEventOrigin`) |
 | Incidencia | `Incident`, `IncidentType` | Retraso, salida temprana, ausencia, salida pendiente o trabajo fuera de horario, con su desviación |
 | Línea temporal | `AttendanceTimeline`, `ClockingRules` | Fichajes de una persona en orden cronológico y siempre coherentes. Empareja entradas con salidas y sabe si hay una entrada abierta |
@@ -98,6 +99,10 @@ Las reglas de validación se aplican en el propio constructor de cada objeto, de
 | `ClockEventOutOfOrderException` | El fichaje no es posterior al último registrado |
 | `ClockEventOfAnotherEmployeeException` | Un fichaje de otra persona se mezcla en una línea temporal |
 | `NegativeToleranceException` | La tolerancia de puntualidad es negativa |
+| `ClockEventInTheFutureException` | Se intenta registrar un fichaje con una hora posterior a la actual |
+| `OverlappingAssignmentException` | Se asigna un horario en un periodo que se solapa con otra asignación de la misma persona |
+| `ScheduleNotAssignedException` | La persona no tiene ningún horario asignado |
+| `DateOutsideAssignmentPeriodException` | La fecha queda fuera de todos los periodos asignados a la persona |
 
 ## Tipos de horario soportados
 
@@ -250,10 +255,139 @@ Las horas trabajadas son la suma de los periodos cerrados, con entrada y salida,
 
 ### Límites conocidos de estas reglas
 
-- Un fichaje olvidado bloquea el siguiente: si una persona no fichó la salida, no puede fichar una nueva entrada hasta que esa salida se registre con un fichaje de corrección.
+- Un fichaje olvidado bloquea el siguiente: si una persona no fichó la salida, no puede fichar una nueva entrada hasta que esa salida se registre con un fichaje de corrección, indicando su hora real y el origen `MANUAL_CORRECTION`.
 - La salida temprana solo se juzga cuando termina el tramo, porque hasta entonces la persona puede volver.
 - La tolerancia es la misma para todos los horarios y todas las personas.
 - Las horas extra de un periodo que se solapa con la jornada no generan incidencia: solo aumentan la desviación.
+
+## Arquitectura interna del backend
+
+El backend sigue una arquitectura hexagonal de puertos y adaptadores. Las dependencias apuntan siempre hacia el dominio: el dominio no conoce la aplicación, y la aplicación solo conoce el dominio y sus propios puertos. Los adaptadores HTTP y SQLite se añaden en las fases 6 y 7.
+
+```mermaid
+flowchart LR
+    subgraph ENTRADA [Adaptadores de entrada]
+        HTTP[API HTTP con Javalin]
+    end
+    subgraph APLICACION [Aplicación]
+        IN[[Puertos de entrada]]
+        AUD[Decoradores de auditoría]
+        SVC[Servicios de aplicación]
+        OUT[[Puertos de salida]]
+    end
+    subgraph DOMINIO [Dominio]
+        MODEL[Modelo: personas, horarios, fichajes e incidencias]
+        DS[Servicios de dominio: cálculo de presencia]
+    end
+    subgraph SALIDA [Adaptadores de salida]
+        DB[(SQLite)]
+        CLOCK[Reloj del sistema]
+    end
+    HTTP --> IN
+    IN --> AUD --> SVC
+    SVC --> MODEL
+    SVC --> DS
+    SVC --> OUT
+    OUT -. implementado por .-> DB
+    OUT -. implementado por .-> CLOCK
+```
+
+| Capa | Paquete | Contenido |
+|---|---|---|
+| Dominio | `domain.model.*` | Entidades y objetos valor: personas, horarios, fichajes e incidencias |
+| Dominio | `domain.service` | Cálculo de presencia: `WorkdayAttribution`, `WorkdayEvaluator` y `PresenceEvaluator` |
+| Dominio | `domain.exceptions` | Reglas de negocio incumplidas |
+| Aplicación | `application.port.in` | Puertos de entrada: una interfaz por caso de uso y los datos que intercambian |
+| Aplicación | `application.port.out` | Puertos de salida: lo que la aplicación necesita del exterior |
+| Aplicación | `application.service` | Implementación de los casos de uso |
+| Aplicación | `application.audit` | Auditoría de las modificaciones mediante decoradores |
+| Aplicación | `application.exceptions` | Errores de la aplicación: elementos inexistentes o duplicados |
+| Infraestructura | `infrastructure.*` | Adaptadores HTTP y SQLite (fases 6 y 7) |
+
+### Casos de uso
+
+Cada caso de uso es una interfaz (puerto de entrada) con una única implementación, y cada uno lo usará uno de los tres frontends:
+
+| Puerto de entrada | Implementación | Qué hace | Frontend |
+|---|---|---|---|
+| `RegisterEmployeeUseCase` | `RegisterEmployeeService` | Da de alta una persona de prueba | Definición de horarios |
+| `ListEmployeesUseCase` | `ListEmployeesService` | Lista las personas | Los tres |
+| `DefineScheduleUseCase` | `DefineScheduleService` | Define un horario corrido, partido, de turnos rotatorios o de guardias | Definición de horarios |
+| `ListSchedulesUseCase` | `ListSchedulesService` | Lista los horarios definidos | Definición de horarios |
+| `AssignScheduleUseCase` | `AssignScheduleService` | Asigna un horario a una persona durante un periodo | Definición de horarios |
+| `ListAssignmentsUseCase` | `ListAssignmentsService` | Lista las asignaciones de una persona | Definición de horarios |
+| `RegisterClockEventUseCase` | `RegisterClockEventService` | Registra una entrada o una salida, en el momento actual o como corrección | Registro de asistencia |
+| `GetCurrentPresenceUseCase` | `GetCurrentPresenceService` | Indica si la persona está dentro y el estado de su jornada actual | Registro de asistencia |
+| `QueryAttendanceUseCase` | `QueryAttendanceService` | Informe de una persona en un periodo: estado de cada día, horas, desviación e incidencias | Consulta |
+| `QueryClockEventsUseCase` | `QueryClockEventsService` | Fichajes de una persona en un periodo | Consulta |
+| `QueryIncidentsUseCase` | `QueryIncidentsService` | Incidencias de todas las personas en un periodo, con filtro opcional por tipo | Consulta |
+| `QueryDailyOverviewUseCase` | `QueryDailyOverviewService` | Estado de todas las personas en un día | Consulta |
+| `QueryAuditTrailUseCase` | `QueryAuditTrailService` | Modificaciones registradas en un periodo | Consulta |
+
+### Puertos de salida
+
+| Puerto de salida | Responsabilidad |
+|---|---|
+| `EmployeeRepository` | Guardar y buscar personas |
+| `ScheduleRepository` | Guardar y buscar horarios |
+| `AssignmentRepository` | Guardar y buscar asignaciones de horario |
+| `ClockEventStore` | Añadir fichajes y recuperar los de una persona. Nunca los modifica ni los borra |
+| `AuditTrail` | Registrar y consultar las modificaciones |
+| `TimeProvider` | Dar la fecha y la hora actuales, para que los casos de uso no dependan del reloj del sistema |
+
+`PersonnelFiles` reúne, a partir de esos puertos, el expediente de cada persona (`PersonnelFile`): sus datos, su línea temporal de fichajes y su plan de horarios (`SchedulePlan`). Los casos de uso de consulta trabajan sobre ese expediente y delegan el cálculo en los servicios de dominio.
+
+### Auditoría con el patrón Decorator
+
+Los cuatro casos de uso que modifican datos se envuelven en un decorador que implementa el mismo puerto de entrada y delega en el caso de uso real. Solo si la operación termina bien, deja una entrada en el `AuditTrail` con el instante, la acción, el sujeto y un detalle:
+
+| Decorador | Acción registrada | Ejemplo de detalle |
+|---|---|---|
+| `AuditedEmployeeRegistration` | `EMPLOYEE_REGISTERED` | `Shop assistant F in Shop` |
+| `AuditedScheduleDefinition` | `SCHEDULE_DEFINED` | Nombre del horario |
+| `AuditedScheduleAssignment` | `SCHEDULE_ASSIGNED` | `Schedule office-continuous from 2026-11-01 to 2026-11-30` |
+| `AuditedClockEventRegistration` | `CLOCK_EVENT_REGISTERED` | `CLOCK_IN at 2026-11-23T08:00 from ATTENDANCE_APP` |
+
+Así la auditoría se añade sin modificar ningún caso de uso, siguiendo el principio abierto/cerrado, y cada clase mantiene una única responsabilidad.
+
+### Errores de la aplicación
+
+Las reglas de negocio incumplidas son excepciones del dominio (`DomainException`). Los errores que dependen de lo que hay guardado son excepciones de la aplicación (`ApplicationException`):
+
+| Excepción | Cuándo se produce |
+|---|---|
+| `EmployeeNotFoundException` | La persona no existe |
+| `ScheduleNotFoundException` | El horario no existe |
+| `EmployeeAlreadyExistsException` | Ya hay una persona registrada con ese código |
+| `ScheduleAlreadyExistsException` | Ya hay un horario definido con ese código |
+
+Correspondencia con los errores que exige el enunciado:
+
+| Error del enunciado | Excepción |
+|---|---|
+| Persona inexistente | `EmployeeNotFoundException` |
+| Fichaje duplicado | `DuplicateClockInException` |
+| Fichaje incoherente | `ClockOutWithoutClockInException`, `ClockEventOutOfOrderException` y `ClockEventInTheFutureException` |
+| Horario no asignado | `ScheduleNotAssignedException` |
+| Fecha fuera de periodo | `DateOutsideAssignmentPeriodException` |
+| Datos incompletos | `MissingRequiredValueException` |
+
+### Reglas de los casos de uso
+
+- Para fichar una entrada, la persona debe tener un horario asignado en la fecha de esa entrada. La salida se acepta siempre que cierre una entrada abierta, para que un turno de noche que termina después del periodo asignado pueda cerrarse.
+- Un fichaje se registra con la hora actual o, como corrección, con una hora anterior indicada y el origen `MANUAL_CORRECTION`. Nunca con una hora futura.
+- El informe de asistencia exige que todo el periodo consultado esté cubierto por asignaciones. La consulta de incidencias y el resumen diario recorren a todas las personas y solo evalúan los días que tienen horario.
+- La presencia actual evalúa la jornada a la que pertenece la entrada abierta: a las 02:00, la enfermera del turno de noche aparece presente en la jornada que empezó el día anterior.
+
+### Pruebas de la capa de aplicación
+
+Los casos de uso se prueban con implementaciones en memoria de los puertos de salida, en el paquete `application.fakes` de los tests, y con un reloj fijo. `InMemoryPresenceSystem` carga los cuatro horarios de ejemplo asignados durante noviembre de 2026 a cuatro personas de prueba, más una quinta persona sin horario. Las pruebas recorren los flujos principales y todos los errores de la tabla anterior.
+
+### Límites conocidos de la capa de aplicación
+
+- No hay control de concurrencia: dos fichajes simultáneos de la misma persona podrían validarse a la vez.
+- Cada consulta carga la línea temporal completa de la persona. Con volúmenes grandes convendría cargar solo una ventana de fechas.
+- No hay autenticación ni permisos: cualquier cliente puede usar cualquier caso de uso.
 
 ## Cómo compilar
 
