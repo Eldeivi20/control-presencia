@@ -1,6 +1,7 @@
 package software.ulpgc.presence.domain.model.attendance;
 
 import org.junit.jupiter.api.Test;
+import software.ulpgc.presence.domain.exceptions.ClockEventInTheFutureException;
 import software.ulpgc.presence.domain.exceptions.ClockEventOutOfOrderException;
 import software.ulpgc.presence.domain.exceptions.ClockOutWithoutClockInException;
 import software.ulpgc.presence.domain.exceptions.DuplicateClockInException;
@@ -67,5 +68,16 @@ class ClockingRulesTest {
     void eventEarlierThanTheLastOneIsOutOfOrder() {
         assertThrows(ClockEventOutOfOrderException.class,
                 () -> ClockingRules.requireCanFollow(Optional.of(clockIn(NOON)), clockOut(NOON.minusHours(1))));
+    }
+
+    @Test
+    void eventAtTheCurrentTimeIsNotInTheFuture() {
+        assertDoesNotThrow(() -> ClockingRules.requireNotInTheFuture(clockIn(NOON), NOON));
+    }
+
+    @Test
+    void eventAfterTheCurrentTimeIsInTheFuture() {
+        assertThrows(ClockEventInTheFutureException.class,
+                () -> ClockingRules.requireNotInTheFuture(clockIn(NOON.plusMinutes(1)), NOON));
     }
 }

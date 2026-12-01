@@ -6,6 +6,7 @@ import software.ulpgc.presence.application.port.out.AssignmentRepository;
 import software.ulpgc.presence.application.port.out.ClockEventStore;
 import software.ulpgc.presence.application.port.out.EmployeeRepository;
 import software.ulpgc.presence.application.port.out.ScheduleRepository;
+import software.ulpgc.presence.domain.model.attendance.AttendanceTimeline;
 import software.ulpgc.presence.domain.model.employee.Employee;
 import software.ulpgc.presence.domain.model.employee.EmployeeId;
 import software.ulpgc.presence.domain.model.schedule.Schedule;
@@ -33,6 +34,10 @@ public class PersonnelFiles {
         this.clockEvents = requirePresent(clockEvents, "clock event store");
     }
 
+    public PersonnelFile of(EmployeeId employeeId) {
+        return fileOf(employee(employeeId));
+    }
+
     public Employee employee(EmployeeId employeeId) {
         return employees.findById(employeeId).orElseThrow(() -> new EmployeeNotFoundException(employeeId));
     }
@@ -52,5 +57,13 @@ public class PersonnelFiles {
                 .distinct()
                 .collect(Collectors.toMap(Function.identity(), this::schedule));
         return new SchedulePlan(employeeId, employeeAssignments, assignedSchedules);
+    }
+
+    public AttendanceTimeline timelineOf(EmployeeId employeeId) {
+        return new AttendanceTimeline(employeeId, clockEvents.eventsOf(employeeId));
+    }
+
+    private PersonnelFile fileOf(Employee employee) {
+        return new PersonnelFile(employee, timelineOf(employee.id()), planOf(employee.id()));
     }
 }
