@@ -11,4 +11,11 @@
     </parent>
 
     <artifactId>presence-backend</artifactId>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.xerial</groupId>
+            <artifactId>sqlite-jdbc</artifactId>
+        </dependency>
+    </dependencies>
 </project>
