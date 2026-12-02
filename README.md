@@ -262,7 +262,7 @@ Las horas trabajadas son la suma de los periodos cerrados, con entrada y salida,
 
 ## Arquitectura interna del backend
 
-El backend sigue una arquitectura hexagonal de puertos y adaptadores. Las dependencias apuntan siempre hacia el dominio: el dominio no conoce la aplicación, y la aplicación solo conoce el dominio y sus propios puertos. Los adaptadores de salida en SQLite ya están implementados, y el adaptador de entrada HTTP se añade en la fase 7. `ArchitectureRulesTest` comprueba estas reglas de dependencia automáticamente, leyendo el código fuente de cada capa.
+El backend sigue una arquitectura hexagonal de puertos y adaptadores. Las dependencias apuntan siempre hacia el dominio: el dominio no conoce la aplicación, y la aplicación solo conoce el dominio y sus propios puertos. Los adaptadores de salida guardan los datos en SQLite, y el adaptador de entrada expone los casos de uso mediante una API HTTP con Javalin. `ArchitectureRulesTest` comprueba estas reglas de dependencia automáticamente, leyendo el código fuente de cada capa.
 
 ```mermaid
 flowchart LR
@@ -306,7 +306,10 @@ flowchart LR
 | Infraestructura | `infrastructure.time` | Adaptador de salida del reloj del sistema |
 | Infraestructura | `infrastructure.seed` | Carga de los datos iniciales de prueba |
 | Infraestructura | `infrastructure.wiring` | Raíz de composición: crea los adaptadores, los casos de uso y sus decoradores, y los conecta |
-| Infraestructura | `infrastructure.http` | Adaptador de entrada HTTP (fase 7) |
+| Infraestructura | `infrastructure.http` | Adaptador de entrada HTTP con Javalin: rutas agrupadas por frontend y traducción de errores |
+| Infraestructura | `infrastructure.http.json` | Representaciones JSON de las peticiones y respuestas, con Gson |
+| Infraestructura | `infrastructure.configuration` | Configuración del backend: puerto, base de datos, zona horaria y tolerancia |
+| Infraestructura | `infrastructure` | `Main`, el punto de entrada que arranca el backend |
 
 ### Casos de uso
 
@@ -406,7 +409,7 @@ Cada puerto de salida tiene su adaptador en `infrastructure.persistence.sqlite`.
 | `AuditTrail` | `SqliteAuditTrail` | `audit_trail` |
 | `TimeProvider` | `SystemTimeProvider`, en `infrastructure.time` | Reloj del sistema en la zona horaria configurada |
 
-`SqliteSchema` crea las tablas al arrancar si todavía no existen, así que basta con borrar el fichero de la base de datos para empezar de cero. Por defecto el fichero es `data/presence.db`, dentro de una carpeta que `.gitignore` excluye del repositorio. La ruta se podrá configurar al arrancar el backend, en la fase 7.
+`SqliteSchema` crea las tablas al arrancar si todavía no existen, así que basta con borrar el fichero de la base de datos para empezar de cero. Por defecto el fichero es `data/presence.db`, dentro de una carpeta que `.gitignore` excluye del repositorio. La ruta se cambia con el ajuste `presence.database`, descrito en [Cómo compilar y ejecutar](#cómo-compilar-y-ejecutar).
 
 `PresenceUseCases`, en `infrastructure.wiring`, es la raíz de composición: crea la base de datos y los adaptadores, construye cada caso de uso con sus dependencias, lo envuelve en su decorador de auditoría cuando modifica datos y expone los trece casos de uso a través de sus puertos de entrada.
 
@@ -524,11 +527,194 @@ Al arrancar sobre una base de datos sin personas, `InitialDataLoader` carga unos
 - Se generan los fichajes de los 14 días anteriores a partir de la jornada esperada de cada persona, con origen `INITIAL_DATA`. Normalmente cada persona entra 3 minutos antes y sale 2 minutos después, pero hace 2 días llegó 18 minutos tarde, hace 5 días salió 45 minutos antes y hace 8 días no vino. Así, la consulta muestra incidencias desde el primer momento.
 - Si al arrancar todavía no ha terminado un turno de noche o una guardia del día anterior, su entrada queda abierta y la persona aparece como presente.
 
-## Cómo compilar
+## Contrato de comunicación HTTP
 
+Los frontends se comunican con el backend mediante HTTP y JSON. Todas las rutas cuelgan de `http://localhost:7070/api`, con el puerto configurable.
+
+- El cuerpo de las peticiones y de las respuestas es JSON en UTF-8.
+- Las fechas se escriben como `2026-11-23`, las horas como `08:00` y los instantes como `2026-11-23T07:58:00`, en la zona horaria del backend.
+- Las duraciones se expresan en minutos, y una desviación negativa indica que se trabajó menos de lo esperado.
+- Los campos sin valor se omiten de la respuesta.
+
+### Operaciones
+
+| Método | Ruta | Qué hace | Respuesta correcta |
+|---|---|---|---|
+| `GET` | `/health` | Comprueba que el backend está en marcha | `200` con `{"status": "UP"}` |
+| `GET` | `/employees` | Lista las personas | `200` con una lista de personas |
+| `POST` | `/employees` | Da de alta una persona | `201` con la persona |
+| `GET` | `/schedules` | Lista los horarios | `200` con una lista de horarios |
+| `POST` | `/schedules` | Define un horario de cualquiera de los cuatro tipos | `201` con el horario |
+| `GET` | `/employees/{employeeId}/assignments` | Lista las asignaciones de una persona | `200` con una lista de asignaciones |
+| `POST` | `/employees/{employeeId}/assignments` | Asigna un horario a una persona durante un periodo | `201` con la asignación |
+| `POST` | `/employees/{employeeId}/clock-events` | Ficha una entrada o una salida | `201` con el fichaje |
+| `GET` | `/employees/{employeeId}/presence` | Indica si la persona está dentro y el estado de su jornada actual | `200` con la presencia actual |
+| `GET` | `/employees/{employeeId}/attendance?from=&to=` | Informe de una persona en un periodo | `200` con el informe |
+| `GET` | `/employees/{employeeId}/clock-events?from=&to=` | Fichajes de una persona en un periodo | `200` con una lista de fichajes |
+| `GET` | `/incidents?from=&to=&type=` | Incidencias de todas las personas, con `type` opcional | `200` con una lista de incidencias |
+| `GET` | `/presence?date=` | Estado de todas las personas en un día | `200` con una lista de estados diarios |
+| `GET` | `/audit?from=&to=` | Modificaciones registradas en un periodo | `200` con una lista de entradas de auditoría |
+
+### Personas
+
+```json
+{"id": "EMP-010", "displayName": "Dependienta de prueba", "workCenter": "Tienda"}
 ```
-mvn clean verify
+
+### Horarios
+
+El campo `type` indica el tipo de horario y qué otros campos lleva. Si la hora de fin es anterior o igual a la de inicio, el tramo termina al día siguiente: `"start": "08:00", "end": "08:00"` es una guardia de 24 horas.
+
+```json
+{"id": "office-continuous", "name": "Oficina", "type": "CONTINUOUS",
+ "workingDays": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"],
+ "slots": [{"start": "08:00", "end": "15:00"}]}
 ```
+
+```json
+{"id": "restaurant-split", "name": "Restaurante", "type": "SPLIT",
+ "workingDays": ["TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"],
+ "slots": [{"start": "12:00", "end": "16:00"}, {"start": "20:00", "end": "00:00"}]}
+```
+
+```json
+{"id": "hospital-rotating-shifts", "name": "Planta de hospital", "type": "ROTATING_SHIFTS", "cycleStart": "2026-11-02",
+ "cycle": [{"name": "Mañana", "start": "07:00", "end": "15:00"}, {"name": "Noche", "start": "23:00", "end": "07:00"}, {"rest": true}]}
+```
+
+```json
+{"id": "emergency-guards", "name": "Urgencias", "type": "ON_CALL",
+ "guards": [{"date": "2026-11-07", "start": "08:00", "end": "08:00"}, {"date": "2026-11-18", "start": "15:00", "end": "08:00"}]}
+```
+
+### Asignaciones
+
+La petición indica el horario y el periodo. La persona va en la ruta, y la respuesta la incluye como `employeeId`.
+
+```json
+{"scheduleId": "office-continuous", "from": "2026-12-01", "to": "2026-12-31"}
+```
+
+### Fichajes
+
+`type` es obligatorio y vale `CLOCK_IN` o `CLOCK_OUT`. `origin` es opcional y vale `ATTENDANCE_APP`, `MANUAL_CORRECTION`, `HTTP_API` (el valor por defecto) o `INITIAL_DATA`. `occurredAt` también es opcional: si no se indica se usa la hora actual del backend, y si se indica, nunca puede ser futura. Así se registran las correcciones.
+
+```json
+{"type": "CLOCK_IN", "origin": "ATTENDANCE_APP"}
+```
+
+```json
+{"type": "CLOCK_OUT", "origin": "MANUAL_CORRECTION", "occurredAt": "2026-11-23T15:00:00"}
+```
+
+Respuesta:
+
+```json
+{"id": "8aaabe94-3ca1-47c9-99d2-399d244f4cf7", "employeeId": "EMP-001", "occurredAt": "2026-12-02T19:31:05",
+ "type": "CLOCK_IN", "origin": "ATTENDANCE_APP"}
+```
+
+### Jornada diaria
+
+La presencia actual, el informe y el estado diario describen cada jornada con la misma estructura. `clockedInSince` solo aparece si hay una entrada abierta.
+
+```json
+{"employeeId": "EMP-001", "date": "2026-11-23", "status": "WITH_INCIDENTS",
+ "expected": [{"start": "2026-11-23T08:00:00", "end": "2026-11-23T15:00:00"}],
+ "worked": [{"start": "2026-11-23T08:18:00", "end": "2026-11-23T15:02:00"}],
+ "expectedMinutes": 420, "workedMinutes": 404, "deviationMinutes": -16,
+ "incidents": [{"employeeId": "EMP-001", "date": "2026-11-23", "type": "LATE_ARRIVAL", "deviationMinutes": 18}]}
+```
+
+| Respuesta | Estructura |
+|---|---|
+| Presencia actual | `{"employee": {...}, "clockedIn": true, "clockedInSince": "...", "currentWorkday": {jornada diaria}}` |
+| Informe de asistencia | `{"employee": {...}, "from": "...", "to": "...", "expectedMinutes": 4200, "workedMinutes": 3757, "deviationMinutes": -443, "days": [jornadas], "incidents": [...]}` |
+| Estado diario | `[{"employee": {...}, "scheduleAssigned": true, "attendance": {jornada diaria}}, {"employee": {...}, "scheduleAssigned": false}]` |
+| Auditoría | `[{"recordedAt": "...", "action": "CLOCK_EVENT_REGISTERED", "subject": "EMP-001", "detail": "CLOCK_IN at ... from ATTENDANCE_APP"}]` |
+
+### Errores
+
+Todos los errores tienen el mismo formato. `error` es el nombre de la excepción que los produce, en mayúsculas y separado por guiones bajos:
+
+```json
+{"error": "DUPLICATE_CLOCK_IN", "message": "Employee EMP-001 is already clocked in since 2026-12-02T19:31:05"}
+```
+
+| Código HTTP | Cuándo | Valores de `error` |
+|---|---|---|
+| `400` | La petición tiene un formato inválido, le faltan datos o incumple una regla del dominio | `INVALID_REQUEST`, `MISSING_REQUIRED_VALUE`, `INVALID_DATE_RANGE`, `INVALID_TIME_SLOT`, `SPLIT_SCHEDULE_NEEDS_TWO_SLOTS`, `OVERLAPPING_TIME_SLOTS` y el resto de reglas de los horarios |
+| `404` | La persona, el horario o la ruta no existen | `EMPLOYEE_NOT_FOUND`, `SCHEDULE_NOT_FOUND`, `ENDPOINT_NOT_FOUND` |
+| `409` | La operación choca con el estado actual | `EMPLOYEE_ALREADY_EXISTS`, `SCHEDULE_ALREADY_EXISTS`, `OVERLAPPING_ASSIGNMENT`, `DUPLICATE_CLOCK_IN`, `CLOCK_OUT_WITHOUT_CLOCK_IN`, `CLOCK_EVENT_OUT_OF_ORDER`, `CLOCK_EVENT_IN_THE_FUTURE` |
+| `422` | No hay horario con el que evaluar la operación | `SCHEDULE_NOT_ASSIGNED`, `DATE_OUTSIDE_ASSIGNMENT_PERIOD` |
+| `500` | Error inesperado, que queda registrado en el log del backend | `INTERNAL_ERROR` |
+
+`ErrorResponses` asocia cada familia de excepciones con su código HTTP, y Javalin aplica siempre la asociación más específica. Por eso los casos de uso no conocen HTTP y la API no necesita condicionales para elegir el código.
+
+### Verificación de la API
+
+Las pruebas arrancan el backend de verdad en un puerto libre, sobre una base de datos temporal con los datos iniciales y un reloj fijo (miércoles 25 de noviembre de 2026 a las 10:00), y lo llaman por HTTP:
+
+| Prueba | Qué comprueba |
+|---|---|
+| `AdministrationEndpointsTest` | Alta de personas, definición de los cuatro tipos de horario, asignaciones, JSON mal formado, rutas inexistentes y sus errores |
+| `AttendanceEndpointsTest` | Entrada, origen por defecto, correcciones, presencia actual, fichaje duplicado, salida sin entrada, persona inexistente, horario no asignado y fichajes futuros |
+| `QueryEndpointsTest` | Informe con sus totales (4200 minutos esperados, 3757 trabajados y −443 de desviación para la oficinista en las dos últimas semanas), fichajes por periodo, incidencias por tipo, estado diario y auditoría |
+| `ScheduleJsonTest` y `ClockEventRequestJsonTest` | Que los cuatro tipos de horario y los fichajes se traducen a JSON y de vuelta sin perder información |
+| `BackendConfigurationTest` | Valores por defecto, variables de entorno, propiedades de sistema y valores inválidos |
+
+También se comprobó a mano arrancando el backend con Maven y llamándolo con `curl`:
+
+- `/health` responde `{"status":"UP"}`.
+- Una entrada repetida devuelve `409 DUPLICATE_CLOCK_IN`.
+- Una persona inexistente devuelve `404 EMPLOYEE_NOT_FOUND`.
+- Tras detener y volver a arrancar el backend sobre la misma base de datos, la entrada abierta y su entrada de auditoría siguen ahí, y los datos iniciales no se vuelven a cargar.
+
+## Cómo compilar y ejecutar
+
+Se necesita un JDK 25 o superior (el proyecto se ha desarrollado con OpenJDK 27) y Maven 3.9 o superior. IntelliJ IDEA ya incluye Maven.
+
+Para compilar y ejecutar todas las pruebas, desde la raíz del repositorio:
+
+```powershell
+mvn clean install
+```
+
+Para arrancar el backend:
+
+```powershell
+mvn -pl presence-backend exec:exec
+```
+
+El backend queda escuchando en `http://localhost:7070/api` y, si la base de datos está vacía, carga los datos iniciales. Para comprobar que responde:
+
+```powershell
+Invoke-RestMethod http://localhost:7070/api/health
+```
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://localhost:7070/api/employees/EMP-001/clock-events -ContentType "application/json" -Body '{"type": "CLOCK_IN", "origin": "ATTENDANCE_APP"}'
+```
+
+Desde IntelliJ IDEA basta con ejecutar la clase `software.ulpgc.presence.infrastructure.Main` del módulo `presence-backend`, con la raíz del repositorio como directorio de trabajo. Conviene añadir la opción de máquina virtual `--enable-native-access=ALL-UNNAMED`, que permite al driver de SQLite cargar su librería nativa sin avisos. El comando de Maven ya la incluye.
+
+### Configuración
+
+| Ajuste | Propiedad | Variable de entorno | Valor por defecto |
+|---|---|---|---|
+| Puerto HTTP | `presence.port` | `PRESENCE_PORT` | `7070` |
+| Fichero de la base de datos | `presence.database` | `PRESENCE_DATABASE` | `data/presence.db`, relativo al directorio de trabajo |
+| Zona horaria | `presence.zone` | `PRESENCE_ZONE` | `Atlantic/Canary` |
+| Tolerancia de puntualidad, en minutos | `presence.tolerance-minutes` | `PRESENCE_TOLERANCE_MINUTES` | `5` |
+| Cargar los datos iniciales si la base de datos está vacía | `presence.initial-data` | `PRESENCE_INITIAL_DATA` | `true` |
+
+Los valores por defecto están en `presence-backend/src/main/resources/presence-backend.properties`. Una propiedad de sistema (`-Dpresence.port=8080`) tiene prioridad sobre la variable de entorno, y esta sobre el valor por defecto. Con Maven se usan las variables de entorno, por ejemplo:
+
+```powershell
+$env:PRESENCE_PORT = "8080"; mvn -pl presence-backend exec:exec
+```
+
+Para empezar de cero con los datos iniciales basta con detener el backend y borrar `data/presence.db`.
 
 ## Plan de desarrollo
 
