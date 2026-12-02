@@ -15,7 +15,8 @@ public class PresenceHttpApi {
         List<RouteGroup> routeGroups = List.of(
                 new HealthRoutes(replier),
                 new AdministrationRoutes(useCases, json, replier),
-                new AttendanceRoutes(useCases, json, replier));
+                new AttendanceRoutes(useCases, json, replier),
+                new QueryRoutes(useCases, replier));
         this.server = Javalin.create(config -> {
             routeGroups.forEach(group -> group.registerIn(config.routes));
             new ErrorResponses(replier).registerIn(config.routes);
