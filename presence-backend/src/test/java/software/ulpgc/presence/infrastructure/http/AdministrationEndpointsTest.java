@@ -167,6 +167,6 @@ class AdministrationEndpointsTest {
     void unknownEndpointAnswersWithAJsonError() {
         ApiResponse missing = api.get("/api/unknown");
         assertEquals(404, missing.status());
-        assertTrue(missing.body().contains("error"));
+        assertEquals("ENDPOINT_NOT_FOUND", missing.error());
     }
 }
