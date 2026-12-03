@@ -11,6 +11,7 @@
 
     <modules>
         <module>presence-backend</module>
+        <module>presence-client</module>
     </modules>
 
     <properties>

@@ -260,6 +260,48 @@ Las horas trabajadas son la suma de los periodos cerrados, con entrada y salida,
 - La tolerancia es la misma para todos los horarios y todas las personas.
 - Las horas extra de un periodo que se solapa con la jornada no generan incidencia: solo aumentan la desviación.
 
+## Arquitectura de sistemas
+
+El sistema se compone de tres frontends de escritorio, un módulo de comunicación compartido, un backend y una base de datos. Cada pieza solo conoce a la siguiente a través de un contrato explícito.
+
+```mermaid
+flowchart LR
+    subgraph FRONTENDS [Frontends Swing]
+        ATTENDANCE[attendance-app<br/>Registro de asistencia]
+        QUERY[presence-query-app<br/>Consulta]
+        ADMIN[schedule-admin-app<br/>Definición de horarios]
+    end
+    subgraph CLIENT [presence-client]
+        ATTENDANCE_GATEWAY[[AttendanceGateway]]
+        QUERY_GATEWAY[[QueryGateway]]
+        ADMIN_GATEWAY[[AdministrationGateway]]
+        HTTP_GATEWAY[HttpPresenceGateway]
+    end
+    subgraph BACKEND [presence-backend]
+        API[API HTTP con Javalin]
+        CORE[Casos de uso y dominio]
+        PERSISTENCE[Adaptadores SQLite]
+    end
+    DATABASE[(SQLite<br/>data/presence.db)]
+    ATTENDANCE --> ATTENDANCE_GATEWAY
+    QUERY --> QUERY_GATEWAY
+    ADMIN --> ADMIN_GATEWAY
+    HTTP_GATEWAY -. implementa .-> ATTENDANCE_GATEWAY
+    HTTP_GATEWAY -. implementa .-> QUERY_GATEWAY
+    HTTP_GATEWAY -. implementa .-> ADMIN_GATEWAY
+    HTTP_GATEWAY -- "HTTP + JSON en /api" --> API
+    API --> CORE --> PERSISTENCE --> DATABASE
+```
+
+| Componente | Responsabilidad | Se comunica con | Contrato |
+|---|---|---|---|
+| `attendance-app`, `presence-query-app` y `schedule-admin-app` | Interfaces de usuario de fichaje, consulta y definición de horarios (fases 9 a 11) | `presence-client`, a través de su interfaz | `AttendanceGateway`, `QueryGateway` y `AdministrationGateway` |
+| `presence-client` | Adaptador de comunicación sustituible: traduce cada operación a una petición HTTP y la respuesta JSON a objetos Java | El backend, por HTTP | [Contrato de comunicación HTTP](#contrato-de-comunicación-http) |
+| `presence-backend` | Reglas de horarios y presencia, casos de uso, auditoría y persistencia | La base de datos, mediante sus adaptadores | Puertos de salida de la aplicación |
+| SQLite | Almacenamiento de personas, horarios, asignaciones, fichajes y auditoría | Solo con el backend | [Esquema de la base de datos](#esquema-de-la-base-de-datos) |
+
+Los frontends nunca acceden a la base de datos ni conocen las clases del backend. El backend tampoco depende de ningún componente visual. Ambas reglas se comprueban automáticamente con `ArchitectureRulesTest` en el backend y `ClientIndependenceTest` en el cliente.
+
 ## Arquitectura interna del backend
 
 El backend sigue una arquitectura hexagonal de puertos y adaptadores. Las dependencias apuntan siempre hacia el dominio: el dominio no conoce la aplicación, y la aplicación solo conoce el dominio y sus propios puertos. Los adaptadores de salida guardan los datos en SQLite, y el adaptador de entrada expone los casos de uso mediante una API HTTP con Javalin. `ArchitectureRulesTest` comprueba estas reglas de dependencia automáticamente, leyendo el código fuente de cada capa.
@@ -669,6 +711,35 @@ También se comprobó a mano arrancando el backend con Maven y llamándolo con `
 - Una entrada repetida devuelve `409 DUPLICATE_CLOCK_IN`.
 - Una persona inexistente devuelve `404 EMPLOYEE_NOT_FOUND`.
 - Tras detener y volver a arrancar el backend sobre la misma base de datos, la entrada abierta y su entrada de auditoría siguen ahí, y los datos iniciales no se vuelven a cargar.
+
+## Cliente de comunicación: `presence-client`
+
+Los frontends no construyen peticiones HTTP ni conocen el JSON: usan las interfaces de `presence-client`, que es el adaptador de comunicación sustituible que pide el enunciado. Cada frontend solo ve las operaciones que necesita, siguiendo el principio de segregación de interfaces:
+
+| Interfaz | Frontend | Operaciones |
+|---|---|---|
+| `PresenceGateway` | Base de las otras tres | `isBackendAvailable()` y `employees()` |
+| `AttendanceGateway` | Registro de asistencia | `clock`, `clockAt` para las correcciones y `currentPresenceOf` |
+| `QueryGateway` | Consulta | `attendanceOf`, `clockEventsOf`, `incidentsIn`, `dailyOverviewOn` y `auditEntriesIn` |
+| `AdministrationGateway` | Definición de horarios | `registerEmployee`, `schedules`, `defineSchedule`, `assignmentsOf` y `assignSchedule` |
+
+- **Adaptador.** `HttpPresenceGateway` implementa las tres interfaces con `java.net.http` y Gson. Un frontend recibe su interfaz en el constructor, así que puede recibir cualquier otra implementación, por ejemplo una falsa en sus pruebas, sin cambiar nada más.
+- **Modelo.** Los records del paquete `client.model` (`Employee`, `Schedule`, `ClockEvent`, `DailyAttendance`, `AttendanceReport`…) reflejan el contrato con tipos de `java.time` y enumerados. No contienen reglas de negocio: quien valida es el backend.
+- **Errores.** `BackendRejectedRequestException` indica que el backend respondió con un error y conserva su código HTTP y su código de error, por ejemplo `409` y `DUPLICATE_CLOCK_IN`. `BackendUnavailableException` indica que el backend no responde.
+- **Dirección del backend.** Se configura con la propiedad `presence.backend-url` o con la variable de entorno `PRESENCE_BACKEND_URL`. Por defecto es `http://localhost:7070/api`.
+- **Dependencias.** El módulo solo depende de Gson. `ClientIndependenceTest` comprueba que no importa clases del backend, de la base de datos, de Javalin ni de Swing.
+
+### Pruebas de contrato entre frontend y backend
+
+Las pruebas del cliente arrancan el backend real en un puerto libre, sobre una base de datos temporal con los datos iniciales y un reloj fijo. El backend es una dependencia de pruebas, nunca de producción. Así cada operación del cliente se comprueba contra la API de verdad, lo que sirve como evidencia de la comunicación entre frontend y backend:
+
+| Prueba | Qué comprueba |
+|---|---|
+| `AttendanceGatewayContractTest` | Disponibilidad del backend, personas, entrada con su origen, correcciones, presencia actual con su retraso, fichaje duplicado, horario no asignado y persona inexistente |
+| `QueryGatewayContractTest` | Informe con sus totales, fichajes de un día, incidencias por tipo, estado diario, auditoría y periodo fuera de la asignación |
+| `AdministrationGatewayContractTest` | Alta de personas, asignaciones y solapes, y que los cuatro tipos de horario vuelven del backend idénticos a como se enviaron |
+| `ClientJsonTest` | Que el JSON que envía el cliente coincide con el contrato |
+| `UnavailableBackendTest` | Que un backend que no responde se detecta sin bloquear al frontend |
 
 ## Cómo compilar y ejecutar
 
