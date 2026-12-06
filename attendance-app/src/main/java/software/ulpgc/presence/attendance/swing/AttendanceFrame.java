@@ -1,22 +1,22 @@
 package software.ulpgc.presence.attendance.swing;
 
 import software.ulpgc.presence.attendance.control.AttendanceAction;
-import software.ulpgc.presence.attendance.control.Command;
 import software.ulpgc.presence.attendance.view.AttendanceDisplay;
-import software.ulpgc.presence.attendance.view.EmployeeSelection;
 import software.ulpgc.presence.attendance.view.PresenceSummary;
 import software.ulpgc.presence.client.model.CurrentPresence;
 import software.ulpgc.presence.client.model.Employee;
+import software.ulpgc.presence.desktop.control.Command;
+import software.ulpgc.presence.desktop.swing.BackendAvailabilityLabel;
+import software.ulpgc.presence.desktop.swing.EmployeeSelector;
+import software.ulpgc.presence.desktop.swing.MessageLabel;
+import software.ulpgc.presence.desktop.view.EmployeeSelection;
 
 import javax.swing.BorderFactory;
-import javax.swing.DefaultComboBoxModel;
 import javax.swing.JButton;
-import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GridLayout;
@@ -26,20 +26,15 @@ import java.util.Map;
 import java.util.Optional;
 
 public class AttendanceFrame extends JFrame implements AttendanceDisplay, EmployeeSelection {
-    private static final Color SUCCESS = new Color(0, 128, 0);
-    private static final Color PROBLEM = new Color(178, 34, 34);
-
     private final Map<AttendanceAction, Command> commands = new EnumMap<>(AttendanceAction.class);
-    private final DefaultComboBoxModel<Employee> employeeModel = new DefaultComboBoxModel<>();
-    private final JComboBox<Employee> employeeSelector = new JComboBox<>(employeeModel);
-    private final JLabel backendStatus = new JLabel(" ");
+    private final EmployeeSelector employeeSelector = new EmployeeSelector();
+    private final BackendAvailabilityLabel backendAvailability = new BackendAvailabilityLabel();
     private final PresencePanel presencePanel = new PresencePanel();
-    private final JLabel message = new JLabel(" ");
+    private final MessageLabel message = new MessageLabel();
 
     public AttendanceFrame() {
         super("Control de presencia - Registro de asistencia");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
-        employeeSelector.setRenderer(new EmployeeRenderer());
         employeeSelector.addActionListener(event -> run(AttendanceAction.SHOW_PRESENCE));
         setContentPane(content());
         pack();
@@ -57,23 +52,18 @@ public class AttendanceFrame extends JFrame implements AttendanceDisplay, Employ
 
     @Override
     public Optional<String> selectedEmployeeId() {
-        return Optional.ofNullable(employeeSelector.getSelectedItem())
-                .map(Employee.class::cast)
-                .map(Employee::id);
+        return employeeSelector.selectedEmployeeId();
     }
 
     @Override
     public void showBackendAvailability(boolean available) {
-        backendStatus.setText(available ? "● Conectado al backend" : "● Sin conexión con el backend");
-        backendStatus.setForeground(available ? SUCCESS : PROBLEM);
+        backendAvailability.showAvailability(available);
     }
 
     @Override
     public void showEmployees(List<Employee> employees) {
         showBackendAvailability(true);
-        employeeModel.removeAllElements();
-        employeeModel.addAll(employees);
-        if (!employees.isEmpty()) employeeSelector.setSelectedIndex(0);
+        employeeSelector.showEmployees(employees);
     }
 
     @Override
@@ -84,14 +74,12 @@ public class AttendanceFrame extends JFrame implements AttendanceDisplay, Employ
 
     @Override
     public void showSuccess(String text) {
-        message.setForeground(SUCCESS);
-        message.setText(text);
+        message.showSuccess(text);
     }
 
     @Override
     public void showProblem(String text) {
-        message.setForeground(PROBLEM);
-        message.setText(text);
+        message.showProblem(text);
     }
 
     private JPanel content() {
@@ -108,7 +96,7 @@ public class AttendanceFrame extends JFrame implements AttendanceDisplay, Employ
         title.setFont(title.getFont().deriveFont(Font.BOLD, 22f));
         JPanel titleRow = new JPanel(new BorderLayout());
         titleRow.add(title, BorderLayout.WEST);
-        titleRow.add(backendStatus, BorderLayout.EAST);
+        titleRow.add(backendAvailability, BorderLayout.EAST);
         JPanel employeeRow = new JPanel(new BorderLayout(8, 0));
         employeeRow.add(new JLabel("Persona:"), BorderLayout.WEST);
         employeeRow.add(employeeSelector, BorderLayout.CENTER);

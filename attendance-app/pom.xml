@@ -18,6 +18,11 @@
             <artifactId>presence-client</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <dependency>
+            <groupId>software.ulpgc.presence</groupId>
+            <artifactId>presence-desktop</artifactId>
+            <version>${project.version}</version>
+        </dependency>
     </dependencies>
 
     <build>

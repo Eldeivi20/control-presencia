@@ -1,9 +1,9 @@
 package software.ulpgc.presence.attendance.control;
 
 import software.ulpgc.presence.attendance.view.AttendanceDisplay;
-import software.ulpgc.presence.attendance.view.EmployeeSelection;
 import software.ulpgc.presence.client.model.CurrentPresence;
 import software.ulpgc.presence.client.model.Employee;
+import software.ulpgc.presence.desktop.view.EmployeeSelection;
 
 import java.util.ArrayList;
 import java.util.List;

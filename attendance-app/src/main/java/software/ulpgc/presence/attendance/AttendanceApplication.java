@@ -2,16 +2,16 @@ package software.ulpgc.presence.attendance;
 
 import software.ulpgc.presence.attendance.control.AttendanceAction;
 import software.ulpgc.presence.attendance.control.ClockCommand;
-import software.ulpgc.presence.attendance.control.Command;
-import software.ulpgc.presence.attendance.control.LoadEmployeesCommand;
 import software.ulpgc.presence.attendance.control.RefreshCommand;
 import software.ulpgc.presence.attendance.control.RegisterCorrectionCommand;
-import software.ulpgc.presence.attendance.control.ReportingBackendProblems;
 import software.ulpgc.presence.attendance.control.ShowPresenceCommand;
 import software.ulpgc.presence.attendance.swing.AttendanceFrame;
 import software.ulpgc.presence.attendance.swing.CorrectionDialog;
 import software.ulpgc.presence.client.AttendanceGateway;
 import software.ulpgc.presence.client.model.ClockEventType;
+import software.ulpgc.presence.desktop.control.Command;
+import software.ulpgc.presence.desktop.control.LoadEmployeesCommand;
+import software.ulpgc.presence.desktop.control.ReportingBackendProblems;
 
 public final class AttendanceApplication {
     private AttendanceApplication() {

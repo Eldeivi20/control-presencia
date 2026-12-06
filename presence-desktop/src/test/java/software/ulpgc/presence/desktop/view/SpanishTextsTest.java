@@ -1,14 +1,18 @@
-package software.ulpgc.presence.attendance.view;
+package software.ulpgc.presence.desktop.view;
 
 import org.junit.jupiter.api.Test;
 import software.ulpgc.presence.client.BackendRejectedRequestException;
+import software.ulpgc.presence.client.model.ClockEventOrigin;
 import software.ulpgc.presence.client.model.ClockEventType;
 import software.ulpgc.presence.client.model.DailyStatus;
+import software.ulpgc.presence.client.model.Employee;
 import software.ulpgc.presence.client.model.Incident;
 import software.ulpgc.presence.client.model.IncidentType;
+import software.ulpgc.presence.client.model.Interval;
 
 import java.time.LocalDate;
 import java.util.Arrays;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -28,16 +32,34 @@ class SpanishTextsTest {
     }
 
     @Test
+    void everyClockEventOriginHasASpanishLabel() {
+        Arrays.stream(ClockEventOrigin.values()).forEach(origin -> assertNotNull(SpanishTexts.originOf(origin)));
+        assertEquals("Corrección manual", SpanishTexts.originOf(ClockEventOrigin.MANUAL_CORRECTION));
+    }
+
+    @Test
     void everyIncidentTypeHasASpanishLabel() {
         Arrays.stream(IncidentType.values())
                 .map(type -> SpanishTexts.incidentOf(new Incident("EMP-001", WEDNESDAY, type, 0)))
                 .forEach(text -> assertFalse(text.contains("null")));
+        assertEquals("Salida temprana", SpanishTexts.incidentTypeOf(IncidentType.EARLY_DEPARTURE));
     }
 
     @Test
     void incidentWithDeviationIncludesIt() {
         assertEquals("Retraso de 20 min", SpanishTexts.incidentOf(new Incident("EMP-001", WEDNESDAY, IncidentType.LATE_ARRIVAL, 20)));
         assertEquals("Ausencia de 7 h 00 min", SpanishTexts.incidentOf(new Incident("EMP-001", WEDNESDAY, IncidentType.ABSENCE, 420)));
+    }
+
+    @Test
+    void auditActionsAreTranslatedAndUnknownOnesAreKeptAsTheyCame() {
+        assertEquals("Fichaje registrado", SpanishTexts.auditActionOf("CLOCK_EVENT_REGISTERED"));
+        assertEquals("HOLIDAY_DECLARED", SpanishTexts.auditActionOf("HOLIDAY_DECLARED"));
+    }
+
+    @Test
+    void employeesAreNamedWithTheirCode() {
+        assertEquals("EMP-001 · Oficinista de prueba", SpanishTexts.employeeOf(new Employee("EMP-001", "Oficinista de prueba", "Oficina central")));
     }
 
     @Test
@@ -55,8 +77,25 @@ class SpanishTextsTest {
     }
 
     @Test
+    void daysIncludeTheirWeekdayAndMomentsTheirSeconds() {
+        assertEquals("miércoles 25/11/2026", SpanishTexts.dayOf(WEDNESDAY));
+        assertEquals("25/11/2026 08:18:05", SpanishTexts.dateTimeOf(WEDNESDAY.atTime(8, 18, 5)));
+    }
+
+    @Test
+    void intervalsAreJoinedInTheOrderTheyCome() {
+        List<Interval> splitShift = List.of(
+                new Interval(WEDNESDAY.atTime(12, 0), WEDNESDAY.atTime(16, 0)),
+                new Interval(WEDNESDAY.atTime(20, 0), WEDNESDAY.plusDays(1).atStartOfDay()));
+        assertEquals("12:00 a 16:00 y 20:00 a 00:00", SpanishTexts.intervalsOf(splitShift));
+        assertEquals("", SpanishTexts.intervalsOf(List.of()));
+    }
+
+    @Test
     void knownErrorCodesAreExplainedInSpanish() {
         assertEquals("Esta persona no tiene ningún horario asignado.",
                 SpanishTexts.problemOf(new BackendRejectedRequestException(422, "SCHEDULE_NOT_ASSIGNED", "Employee EMP-005 has no schedule assigned")));
+        assertEquals("La fecha final del periodo no puede ser anterior a la inicial.",
+                SpanishTexts.problemOf(new BackendRejectedRequestException(400, "INVALID_DATE_RANGE", "End 2026-11-01 is before start 2026-11-25")));
     }
 }

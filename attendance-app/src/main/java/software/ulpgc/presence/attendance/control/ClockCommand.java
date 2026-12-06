@@ -1,12 +1,13 @@
 package software.ulpgc.presence.attendance.control;
 
 import software.ulpgc.presence.attendance.view.AttendanceDisplay;
-import software.ulpgc.presence.attendance.view.EmployeeSelection;
-import software.ulpgc.presence.attendance.view.SpanishTexts;
 import software.ulpgc.presence.client.AttendanceGateway;
 import software.ulpgc.presence.client.model.ClockEvent;
 import software.ulpgc.presence.client.model.ClockEventOrigin;
 import software.ulpgc.presence.client.model.ClockEventType;
+import software.ulpgc.presence.desktop.control.Command;
+import software.ulpgc.presence.desktop.view.EmployeeSelection;
+import software.ulpgc.presence.desktop.view.SpanishTexts;
 
 public class ClockCommand implements Command {
     private final AttendanceGateway gateway;

@@ -2,9 +2,9 @@ package software.ulpgc.presence.attendance;
 
 import software.ulpgc.presence.attendance.control.AttendanceAction;
 import software.ulpgc.presence.attendance.swing.AttendanceFrame;
-import software.ulpgc.presence.attendance.swing.DesktopLookAndFeel;
 import software.ulpgc.presence.client.BackendAddress;
 import software.ulpgc.presence.client.http.HttpPresenceGateway;
+import software.ulpgc.presence.desktop.swing.DesktopLookAndFeel;
 
 import javax.swing.SwingUtilities;
 

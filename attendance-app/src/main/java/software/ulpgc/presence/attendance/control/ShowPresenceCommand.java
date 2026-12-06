@@ -1,8 +1,9 @@
 package software.ulpgc.presence.attendance.control;
 
 import software.ulpgc.presence.attendance.view.AttendanceDisplay;
-import software.ulpgc.presence.attendance.view.EmployeeSelection;
 import software.ulpgc.presence.client.AttendanceGateway;
+import software.ulpgc.presence.desktop.control.Command;
+import software.ulpgc.presence.desktop.view.EmployeeSelection;
 
 public class ShowPresenceCommand implements Command {
     private final AttendanceGateway gateway;
