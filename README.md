@@ -25,7 +25,7 @@ El sistema soporta las tres familias de horario exigidas, modeladas con cuatro t
 |---|---|
 | Lenguaje | Java, compilado con `release 25` |
 | JDK | 25 o superior (desarrollado con OpenJDK 27) |
-| Construcción | Maven multimódulo |
+| Construcción | Maven multimódulo con Maven Wrapper |
 | Backend HTTP | Javalin |
 | JSON | Gson |
 | Persistencia | SQLite mediante JDBC |
@@ -808,18 +808,24 @@ También se comprobó con el backend real en marcha, dibujando la ventana en una
 
 ## Cómo compilar y ejecutar
 
-Se necesita un JDK 25 o superior (el proyecto se ha desarrollado con OpenJDK 27) y Maven 3.9 o superior. IntelliJ IDEA ya incluye Maven.
+Solo se necesita un JDK 25 o superior; el proyecto se ha desarrollado con OpenJDK 27. No hace falta instalar Maven: el repositorio incluye Maven Wrapper, que la primera vez descarga la versión de Maven del proyecto (3.9.16) en la carpeta `.m2` del usuario y después la reutiliza. En Windows se usa `.\mvnw.cmd` y en Linux o macOS `./mvnw`, con los mismos argumentos.
+
+El wrapper usa el JDK de la variable `JAVA_HOME` o, si no está definida, el `java` del PATH. Si ese JDK es anterior al 25, la compilación falla con `release version 25 not supported`. Basta entonces con apuntar `JAVA_HOME` a un JDK 25 o superior en ese terminal, por ejemplo al OpenJDK 27 que descarga IntelliJ IDEA:
+
+```powershell
+$env:JAVA_HOME = "$env:USERPROFILE\.jdks\openjdk-27"
+```
 
 Para compilar y ejecutar todas las pruebas, desde la raíz del repositorio:
 
 ```powershell
-mvn clean install
+.\mvnw.cmd clean install
 ```
 
 Para arrancar el backend:
 
 ```powershell
-mvn -pl presence-backend exec:exec
+.\mvnw.cmd -pl presence-backend exec:exec
 ```
 
 El backend queda escuchando en `http://localhost:7070/api` y, si la base de datos está vacía, carga los datos iniciales. Para comprobar que responde:
@@ -847,7 +853,7 @@ Desde IntelliJ IDEA basta con ejecutar la clase `software.ulpgc.presence.infrast
 Los valores por defecto están en `presence-backend/src/main/resources/presence-backend.properties`. Una propiedad de sistema (`-Dpresence.port=8080`) tiene prioridad sobre la variable de entorno, y esta sobre el valor por defecto. Con Maven se usan las variables de entorno, por ejemplo:
 
 ```powershell
-$env:PRESENCE_PORT = "8080"; mvn -pl presence-backend exec:exec
+$env:PRESENCE_PORT = "8080"; .\mvnw.cmd -pl presence-backend exec:exec
 ```
 
 Para empezar de cero con los datos iniciales basta con detener el backend y borrar `data/presence.db`.
@@ -857,13 +863,13 @@ Para empezar de cero con los datos iniciales basta con detener el backend y borr
 Con el backend en marcha, desde otro terminal:
 
 ```powershell
-mvn -pl attendance-app exec:exec
+.\mvnw.cmd -pl attendance-app exec:exec
 ```
 
-Antes hay que haber ejecutado `mvn clean install`, porque el frontend usa el módulo `presence-client` instalado en el repositorio local de Maven. Por defecto se conecta a `http://localhost:7070/api`. Si el backend escucha en otro puerto o en otra máquina:
+Antes hay que haber ejecutado `.\mvnw.cmd clean install`, porque el frontend usa el módulo `presence-client` instalado en el repositorio local de Maven. Por defecto se conecta a `http://localhost:7070/api`. Si el backend escucha en otro puerto o en otra máquina:
 
 ```powershell
-$env:PRESENCE_BACKEND_URL = "http://localhost:8080/api"; mvn -pl attendance-app exec:exec
+$env:PRESENCE_BACKEND_URL = "http://localhost:8080/api"; .\mvnw.cmd -pl attendance-app exec:exec
 ```
 
 Desde IntelliJ IDEA basta con ejecutar la clase `software.ulpgc.presence.attendance.Main` del módulo `attendance-app`. La dirección también se puede dar con la opción de máquina virtual `-Dpresence.backend-url=http://localhost:8080/api`, que tiene prioridad sobre la variable de entorno.
@@ -890,6 +896,6 @@ El proyecto se construye de forma progresiva. Cada fase se desarrolla en su prop
 
 ## Convenciones
 
-- El código no contiene comentarios: clases, métodos y variables deben explicarse por su nombre.
+- El código no contiene comentarios: clases, métodos y variables deben explicarse por su nombre. Los scripts `mvnw` y `mvnw.cmd` no son código del proyecto: los genera Maven Wrapper y se conservan tal cual, con la cabecera de licencia de Apache.
 - El dominio no depende de Javalin, Gson, JDBC ni Swing.
 - No se suben datos personales reales, credenciales, bases de datos ni artefactos de compilación.
