@@ -14,6 +14,7 @@
         <module>presence-client</module>
         <module>presence-desktop</module>
         <module>attendance-app</module>
+        <module>presence-query-app</module>
     </modules>
 
     <properties>
