@@ -1,4 +1,4 @@
-package software.ulpgc.presence.attendance.view;
+package software.ulpgc.presence.desktop.view;
 
 import software.ulpgc.presence.client.BackendRejectedRequestException;
 import software.ulpgc.presence.client.model.ClockEvent;

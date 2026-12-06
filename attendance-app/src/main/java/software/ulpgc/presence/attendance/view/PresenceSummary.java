@@ -3,16 +3,17 @@ package software.ulpgc.presence.attendance.view;
 import software.ulpgc.presence.client.model.CurrentPresence;
 import software.ulpgc.presence.client.model.DailyAttendance;
 import software.ulpgc.presence.client.model.DailyStatus;
+import software.ulpgc.presence.desktop.view.SpanishTexts;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-import static software.ulpgc.presence.attendance.view.SpanishTexts.dateOf;
-import static software.ulpgc.presence.attendance.view.SpanishTexts.durationOf;
-import static software.ulpgc.presence.attendance.view.SpanishTexts.signedDurationOf;
-import static software.ulpgc.presence.attendance.view.SpanishTexts.statusOf;
-import static software.ulpgc.presence.attendance.view.SpanishTexts.timeOf;
+import static software.ulpgc.presence.desktop.view.SpanishTexts.dateOf;
+import static software.ulpgc.presence.desktop.view.SpanishTexts.durationOf;
+import static software.ulpgc.presence.desktop.view.SpanishTexts.signedDurationOf;
+import static software.ulpgc.presence.desktop.view.SpanishTexts.statusOf;
+import static software.ulpgc.presence.desktop.view.SpanishTexts.timeOf;
 
 public record PresenceSummary(String headline,
                               boolean clockedIn,

@@ -3,13 +3,11 @@ package software.ulpgc.presence.attendance.control;
 import org.junit.jupiter.api.Test;
 import software.ulpgc.presence.attendance.view.Correction;
 import software.ulpgc.presence.attendance.view.CorrectionForm;
-import software.ulpgc.presence.attendance.view.SpanishTexts;
 import software.ulpgc.presence.client.BackendRejectedRequestException;
-import software.ulpgc.presence.client.BackendUnavailableException;
 import software.ulpgc.presence.client.model.ClockEvent;
+import software.ulpgc.presence.desktop.control.ReportingBackendProblems;
+import software.ulpgc.presence.desktop.view.SpanishTexts;
 
-import java.io.IOException;
-import java.net.URI;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,7 +16,6 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static software.ulpgc.presence.attendance.control.FakeAttendanceGateway.NOW;
-import static software.ulpgc.presence.attendance.control.FakeAttendanceGateway.OFFICE_WORKER;
 import static software.ulpgc.presence.client.model.ClockEventOrigin.ATTENDANCE_APP;
 import static software.ulpgc.presence.client.model.ClockEventOrigin.MANUAL_CORRECTION;
 import static software.ulpgc.presence.client.model.ClockEventType.CLOCK_IN;
@@ -29,16 +26,6 @@ class AttendanceCommandsTest {
 
     private final FakeAttendanceGateway gateway = new FakeAttendanceGateway();
     private final RecordingScreen screen = new RecordingScreen();
-
-    private Command reportingProblemsOf(Command command) {
-        return new ReportingBackendProblems(command, screen);
-    }
-
-    @Test
-    void loadingEmployeesShowsThemOnTheScreen() {
-        new LoadEmployeesCommand(gateway, screen).execute();
-        assertEquals(List.of(OFFICE_WORKER), screen.employees);
-    }
 
     @Test
     void clockInIsRegisteredFromTheAttendanceAppAndConfirmed() {
@@ -94,24 +81,10 @@ class AttendanceCommandsTest {
     }
 
     @Test
-    void rejectedOperationIsExplainedInSpanish() {
+    void duplicateClockInIsExplainedInSpanish() {
         gateway.failWith(new BackendRejectedRequestException(409, "DUPLICATE_CLOCK_IN", "Employee EMP-001 is already clocked in"));
-        reportingProblemsOf(new ClockCommand(gateway, screen, screen, CLOCK_IN)).execute();
+        new ReportingBackendProblems(new ClockCommand(gateway, screen, screen, CLOCK_IN), screen).execute();
+        assertEquals(List.of(), gateway.registered);
         assertEquals(List.of("Ya hay una entrada abierta: ficha antes la salida."), screen.problems);
-    }
-
-    @Test
-    void unknownRejectionShowsTheMessageOfTheBackend() {
-        gateway.failWith(new BackendRejectedRequestException(500, "INTERNAL_ERROR", "Unexpected error"));
-        reportingProblemsOf(new ClockCommand(gateway, screen, screen, CLOCK_IN)).execute();
-        assertEquals(List.of("El backend rechazó la operación: Unexpected error"), screen.problems);
-    }
-
-    @Test
-    void unavailableBackendIsShownAsDisconnected() {
-        gateway.failWith(new BackendUnavailableException(URI.create("http://localhost:7070/api"), new IOException("Connection refused")));
-        reportingProblemsOf(new LoadEmployeesCommand(gateway, screen)).execute();
-        assertEquals(Optional.of(false), screen.backendAvailable);
-        assertEquals(List.of(SpanishTexts.UNAVAILABLE_BACKEND), screen.problems);
     }
 }

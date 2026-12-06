@@ -1,4 +1,4 @@
-package software.ulpgc.presence.attendance.swing;
+package software.ulpgc.presence.desktop.swing;
 
 import javax.swing.UIDefaults;
 import javax.swing.UIManager;

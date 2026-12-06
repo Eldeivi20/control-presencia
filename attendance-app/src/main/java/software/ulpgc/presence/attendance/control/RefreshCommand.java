@@ -1,6 +1,7 @@
 package software.ulpgc.presence.attendance.control;
 
-import software.ulpgc.presence.attendance.view.EmployeeSelection;
+import software.ulpgc.presence.desktop.control.Command;
+import software.ulpgc.presence.desktop.view.EmployeeSelection;
 
 public class RefreshCommand implements Command {
     private final EmployeeSelection selection;

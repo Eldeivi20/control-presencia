@@ -1,4 +1,4 @@
-package software.ulpgc.presence.attendance.view;
+package software.ulpgc.presence.desktop.view;
 
 import java.util.Optional;
 

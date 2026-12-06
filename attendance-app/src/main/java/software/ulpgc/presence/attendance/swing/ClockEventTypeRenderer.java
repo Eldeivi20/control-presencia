@@ -1,7 +1,7 @@
 package software.ulpgc.presence.attendance.swing;
 
-import software.ulpgc.presence.attendance.view.SpanishTexts;
 import software.ulpgc.presence.client.model.ClockEventType;
+import software.ulpgc.presence.desktop.view.SpanishTexts;
 
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JList;

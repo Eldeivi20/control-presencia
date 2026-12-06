@@ -1,15 +1,15 @@
-package software.ulpgc.presence.attendance.control;
+package software.ulpgc.presence.desktop.control;
 
-import software.ulpgc.presence.attendance.view.AttendanceDisplay;
-import software.ulpgc.presence.attendance.view.SpanishTexts;
 import software.ulpgc.presence.client.BackendRejectedRequestException;
 import software.ulpgc.presence.client.BackendUnavailableException;
+import software.ulpgc.presence.desktop.view.FeedbackDisplay;
+import software.ulpgc.presence.desktop.view.SpanishTexts;
 
 public class ReportingBackendProblems implements Command {
     private final Command command;
-    private final AttendanceDisplay display;
+    private final FeedbackDisplay display;
 
-    public ReportingBackendProblems(Command command, AttendanceDisplay display) {
+    public ReportingBackendProblems(Command command, FeedbackDisplay display) {
         this.command = command;
         this.display = display;
     }
