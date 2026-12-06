@@ -38,6 +38,7 @@ El sistema soporta las tres familias de horario exigidas, modeladas con cuatro t
 |---|---|
 | `presence-backend` | Backend ejecutable de forma independiente con arquitectura hexagonal |
 | `presence-client` | Adaptador de comunicación HTTP sustituible compartido por los frontends |
+| `presence-desktop` | Piezas de escritorio comunes a los frontends: comandos, textos en español y componentes Swing |
 | `attendance-app` | Frontend de registro de asistencia |
 | `presence-query-app` | Frontend de consulta de presencia e incidencias |
 | `schedule-admin-app` | Frontend de definición y asignación de horarios |
@@ -262,7 +263,7 @@ Las horas trabajadas son la suma de los periodos cerrados, con entrada y salida,
 
 ## Arquitectura de sistemas
 
-El sistema se compone de tres frontends de escritorio, un módulo de comunicación compartido, un backend y una base de datos. Cada pieza solo conoce a la siguiente a través de un contrato explícito.
+El sistema se compone de tres frontends de escritorio, un módulo de comunicación compartido, un backend y una base de datos. Cada pieza solo conoce a la siguiente a través de un contrato explícito. Los frontends comparten además `presence-desktop`, una librería con las piezas de escritorio que tienen en común.
 
 ```mermaid
 flowchart LR
@@ -271,6 +272,8 @@ flowchart LR
         QUERY[presence-query-app<br/>Consulta]
         ADMIN[schedule-admin-app<br/>Definición de horarios]
     end
+    DESKTOP[presence-desktop<br/>Piezas comunes de escritorio]
+    FRONTENDS -. usan .-> DESKTOP
     subgraph CLIENT [presence-client]
         ATTENDANCE_GATEWAY[[AttendanceGateway]]
         QUERY_GATEWAY[[QueryGateway]]
@@ -296,11 +299,12 @@ flowchart LR
 | Componente | Responsabilidad | Se comunica con | Contrato |
 |---|---|---|---|
 | `attendance-app`, `presence-query-app` y `schedule-admin-app` | Interfaces de usuario de fichaje, consulta y definición de horarios (fases 9 a 11) | `presence-client`, a través de su interfaz | `AttendanceGateway`, `QueryGateway` y `AdministrationGateway` |
+| `presence-desktop` | Comandos, textos en español y componentes Swing que comparten los frontends | `presence-client`, solo para cargar las personas | `PresenceGateway` |
 | `presence-client` | Adaptador de comunicación sustituible: traduce cada operación a una petición HTTP y la respuesta JSON a objetos Java | El backend, por HTTP | [Contrato de comunicación HTTP](#contrato-de-comunicación-http) |
 | `presence-backend` | Reglas de horarios y presencia, casos de uso, auditoría y persistencia | La base de datos, mediante sus adaptadores | Puertos de salida de la aplicación |
 | SQLite | Almacenamiento de personas, horarios, asignaciones, fichajes y auditoría | Solo con el backend | [Esquema de la base de datos](#esquema-de-la-base-de-datos) |
 
-Los frontends nunca acceden a la base de datos ni conocen las clases del backend. El backend tampoco depende de ningún componente visual. Ambas reglas se comprueban automáticamente: `ArchitectureRulesTest` en el backend, `ClientIndependenceTest` en el cliente y `FrontendIndependenceTest` en el frontend de registro de asistencia.
+Los frontends nunca acceden a la base de datos ni conocen las clases del backend. El backend tampoco depende de ningún componente visual. Ambas reglas se comprueban automáticamente: `ArchitectureRulesTest` en el backend, `ClientIndependenceTest` en el cliente, `DesktopIndependenceTest` en las piezas comunes de escritorio y `FrontendIndependenceTest` en cada frontend.
 
 ## Arquitectura interna del backend
 
@@ -741,6 +745,27 @@ Las pruebas del cliente arrancan el backend real en un puerto libre, sobre una b
 | `ClientJsonTest` | Que el JSON que envía el cliente coincide con el contrato |
 | `UnavailableBackendTest` | Que un backend que no responde se detecta sin bloquear al frontend |
 
+## Piezas comunes de escritorio: `presence-desktop`
+
+Los tres frontends eligen personas, informan de los problemas con el backend, escriben fechas y duraciones en español y colorean los estados del mismo modo. Para no repetir ese código en cada aplicación, vive en este módulo, que solo depende de `presence-client`. Se extrajo del frontend de registro de asistencia al empezar el de consulta.
+
+| Paquete | Contenido |
+|---|---|
+| `control` | La interfaz `Command`, el decorador `ReportingBackendProblems` y `LoadEmployeesCommand`, que carga la lista de personas |
+| `view` | Las interfaces de pantalla comunes (`FeedbackDisplay`, `EmployeesDisplay` y `EmployeeSelection`), los textos en español (`SpanishTexts`) y el tono con el que se muestra cada resultado (`Tone`) |
+| `swing` | El aspecto visual (`DesktopLookAndFeel`), la lista de personas (`EmployeeSelector` y `EmployeeRenderer`), el indicador de conexión (`BackendAvailabilityLabel`), la línea de mensajes (`MessageLabel`) y los colores de cada tono (`ToneColors`) |
+
+- **Tono.** `Tone` decide qué significa cada resultado (neutro, correcto, requiere atención o problema) sin saber nada de colores: una jornada conforme es correcta, un retraso requiere atención y una ausencia es un problema. `ToneColors` decide después el color de cada tono en Swing. Así la decisión se prueba sin abrir ninguna ventana y todas las aplicaciones colorean igual.
+- **Textos en español.** `SpanishTexts` traduce los estados, los tipos y orígenes de fichaje, las incidencias, las acciones de auditoría y los códigos de error, y da formato a fechas («miércoles 25/11/2026»), horas, tramos («12:00 a 16:00 y 20:00 a 00:00») y duraciones («7 h 04 min», «-7 h 23 min»).
+
+| Prueba | Qué comprueba |
+|---|---|
+| `ReportingBackendProblemsTest` | Que un rechazo conocido se explica en español, que uno desconocido muestra el mensaje del backend, que un backend sin conexión se marca como desconectado y que un comando correcto no muestra ningún aviso |
+| `LoadEmployeesCommandTest` | Que las personas cargadas llegan a la pantalla |
+| `SpanishTextsTest` | Que cada estado, tipo y origen de fichaje, incidencia y acción de auditoría tiene su texto, y el formato de personas, fechas, tramos, duraciones y errores |
+| `ToneTest` | El tono de cada estado diario y de cada tipo de incidencia |
+| `DesktopIndependenceTest` | Que el módulo no importa clases del backend, de la base de datos ni del transporte HTTP, y que `control` y `view` no importan Swing ni AWT |
+
 ## Frontend de registro de asistencia: `attendance-app`
 
 Es la aplicación de escritorio en la que una persona ficha su entrada y su salida. Muestra si está dentro o fuera y cómo va su jornada, y permite registrar una corrección cuando olvidó fichar. Solo conoce la interfaz `AttendanceGateway` de `presence-client`: no sabe que detrás hay HTTP, Javalin o SQLite.
@@ -769,12 +794,12 @@ flowchart LR
 
 | Paquete | Contenido |
 |---|---|
-| `view` | Lo que los comandos necesitan de la pantalla (`AttendanceDisplay`, `EmployeeSelection` y `CorrectionForm`), los textos en español (`SpanishTexts`) y el resumen de la presencia que se muestra (`PresenceSummary`) |
-| `control` | Las acciones del usuario como comandos y el decorador que informa de los problemas con el backend |
-| `swing` | La ventana `AttendanceFrame`, el panel de presencia, el diálogo de corrección, cómo se muestran las personas y los tipos de fichaje en las listas, y el aspecto visual |
+| `view` | Lo que los comandos necesitan de la pantalla (`AttendanceDisplay` y `CorrectionForm`) y el resumen de la presencia que se muestra (`PresenceSummary`) |
+| `control` | Las acciones del usuario como comandos |
+| `swing` | La ventana `AttendanceFrame`, el panel de presencia, el diálogo de corrección y cómo se muestran los tipos de fichaje en las listas |
 | raíz | `AttendanceApplication`, que crea la ventana y le conecta los comandos, y `Main`, que la arranca sobre `HttpPresenceGateway` |
 
-Los paquetes `view` y `control` no importan nada de Swing ni de AWT, así que los comandos se prueban sin abrir ninguna ventana y la interfaz gráfica podría sustituirse sin tocarlos.
+Lo que comparte con los otros frontends (la selección de personas, el decorador de errores, los textos en español y los componentes Swing comunes) está en [`presence-desktop`](#piezas-comunes-de-escritorio-presence-desktop). Los paquetes `view` y `control` no importan nada de Swing ni de AWT, así que los comandos se prueban sin abrir ninguna ventana y la interfaz gráfica podría sustituirse sin tocarlos.
 
 | Acción | Comando | Qué hace |
 |---|---|---|
@@ -793,10 +818,11 @@ Los paquetes `view` y `control` no importan nada de Swing ni de AWT, así que lo
 
 | Prueba | Qué comprueba |
 |---|---|
-| `AttendanceCommandsTest` | Con un gateway falso (`FakeAttendanceGateway`) y una pantalla que anota lo que se le muestra (`RecordingScreen`): carga de personas, entrada y salida con su origen, fichar sin persona elegida, corrección con su hora, corrección cancelada, «Actualizar» con y sin persona elegida, rechazos conocidos y desconocidos del backend y backend sin conexión |
+| `AttendanceCommandsTest` | Con un gateway falso (`FakeAttendanceGateway`) y una pantalla que anota lo que se le muestra (`RecordingScreen`): entrada y salida con su origen, fichar sin persona elegida, corrección con su hora, corrección cancelada, «Actualizar» con y sin persona elegida y el rechazo de una entrada duplicada |
 | `PresenceSummaryTest` | Persona dentro y fuera, jornada partida con todos sus tramos, día de descanso y persona sin horario asignado |
-| `SpanishTextsTest` | Que cada estado diario, tipo de fichaje e incidencia tiene su texto, el formato de las duraciones con y sin signo y la traducción de los códigos de error |
 | `FrontendIndependenceTest` | Que la aplicación no importa clases del backend, de la base de datos, de Javalin, de `java.net.http` ni de Gson, y que `control` y `view` no importan Swing ni AWT |
+
+La carga de personas, los rechazos desconocidos, el backend sin conexión y los textos en español se prueban en `presence-desktop`.
 
 También se comprobó con el backend real en marcha, dibujando la ventana en una imagen: carga las personas de los datos iniciales, muestra el estado de su jornada, refleja la entrada en cuanto se ficha y explica en rojo el intento de fichar una segunda entrada seguida.
 
@@ -805,6 +831,85 @@ También se comprobó con el backend real en marcha, dibujando la ventana en una
 - Las llamadas al backend se hacen en el hilo de Swing. Con un backend lento, la ventana puede quedarse parada hasta el tiempo de espera del cliente: 3 segundos para conectar y 15 para cada petición.
 - La presencia no se refresca sola: se actualiza al elegir a una persona, al fichar y al pulsar «Actualizar».
 - No hay identificación: desde la ventana se puede fichar por cualquier persona de la lista. En una instalación real habría que identificarla, por ejemplo con una tarjeta o un PIN.
+
+## Frontend de consulta: `presence-query-app`
+
+Es la aplicación de escritorio para consultar la presencia: el estado de todas las personas en un día, el resumen de una persona en un periodo, sus fichajes, las incidencias detectadas y la auditoría. No modifica ningún dato y solo conoce la interfaz `QueryGateway` de `presence-client`.
+
+### Qué permite hacer
+
+La ventana tiene una pestaña por consulta, cada una con sus filtros y un botón «Consultar». Al abrir una pestaña su consulta se ejecuta sola. Los días empiezan en el de hoy y los periodos en las dos últimas semanas.
+
+| Pestaña | Filtros | Qué muestra |
+|---|---|---|
+| Estado del día | Día | Una fila por persona con su centro, el estado de la jornada, el horario previsto, los tramos trabajados (incluida la entrada abierta, como «desde 13:00 sin salida»), el tiempo trabajado, la desviación y las incidencias. Quien no tiene horario ese día aparece como «Sin horario asignado» |
+| Resumen por persona | Persona y periodo | Las mismas columnas día a día y, debajo, los totales del periodo: tiempo previsto, trabajado, desviación y número de incidencias |
+| Fichajes | Persona y periodo | Cada entrada y salida registrada, con su día, su hora y su origen: aplicación de asistencia, corrección manual, API HTTP o datos iniciales |
+| Incidencias | Periodo y tipo | Las incidencias de todas las personas, de todos los tipos o de uno solo, con la persona y la desviación |
+| Auditoría | Periodo | Cada alta de persona, definición o asignación de horario y fichaje, con el instante en que se registró, sobre quién y su detalle |
+
+Cada fila se colorea según su tono: verde lo que está en orden, naranja lo que requiere atención (retrasos, salidas tempranas, salidas pendientes, trabajo fuera de horario y correcciones manuales), rojo las ausencias y gris lo demás, como los días de descanso. «Actualizar» vuelve a cargar las personas y repite la consulta de la pestaña visible. Como en el registro de asistencia, la ventana indica si hay conexión con el backend y explica en español sus rechazos, por ejemplo un periodo que termina antes de empezar, una persona sin horario asignado o un periodo fuera de su asignación.
+
+### Diseño del frontend
+
+Sigue el mismo diseño que el registro de asistencia: la ventana guarda un comando por cada `QueryAction`, y cada comando lee los filtros, habla con el backend a través del gateway y entrega el resultado a la pantalla. Así se ejecuta «Consultar» en la pestaña de incidencias:
+
+```mermaid
+flowchart LR
+    TAB[IncidentsTab] -- Consultar --> FRAME[QueryFrame]
+    FRAME -- "run(SHOW_INCIDENTS)" --> DECORATOR[ReportingBackendProblems]
+    DECORATOR -- execute --> COMMAND[ShowIncidentsCommand]
+    COMMAND -- "periodo y tipo" --> SELECTION[[PeriodSelection<br/>IncidentTypeSelection]]
+    COMMAND -- "incidentsIn y employees" --> GATEWAY[[QueryGateway]]
+    COMMAND -- showIncidents --> DISPLAY[[IncidentsDisplay]]
+    TAB -. implementa .-> SELECTION
+    FRAME -. implementa .-> DISPLAY
+```
+
+`QueryFrame` convierte después las incidencias en una tabla con `IncidentsTable` y se la pasa a la pestaña, que solo la pinta.
+
+| Paquete | Contenido |
+|---|---|
+| `view` | Lo que los comandos leen de la pantalla (`DaySelection`, `PeriodSelection` e `IncidentTypeSelection`), lo que le muestran (una interfaz `Display` por consulta), el periodo consultado (`DateRange`) y las tablas en español que se muestran (`ResultTable`, construida por `DailyOverviewTable`, `AttendanceReportSummary`, `ClockEventsTable`, `IncidentsTable` y `AuditTrailTable`) |
+| `control` | Un comando por consulta y la enumeración `QueryAction` |
+| `swing` | La ventana `QueryFrame`, una pestaña por consulta, los campos de día y de periodo, el selector de tipo de incidencia y la vista que pinta cualquier `ResultTable` |
+| raíz | `QueryApplication`, que crea la ventana y le conecta los comandos, y `Main`, que la arranca sobre `HttpPresenceGateway` |
+
+| Acción | Comando | Qué hace |
+|---|---|---|
+| `LOAD_EMPLOYEES` | `LoadEmployeesCommand`, de `presence-desktop` | Carga las personas en las pestañas que las necesitan |
+| `SHOW_DAILY_OVERVIEW` | `ShowDailyOverviewCommand` | Pide el estado de todas las personas en el día elegido |
+| `SHOW_ATTENDANCE_REPORT` | `ShowAttendanceReportCommand` | Pide el informe de la persona y el periodo elegidos. Si no hay persona elegida, lo indica sin llamar al backend |
+| `SHOW_CLOCK_EVENTS` | `ShowClockEventsCommand` | Pide los fichajes de la persona y el periodo elegidos, con la misma comprobación |
+| `SHOW_INCIDENTS` | `ShowIncidentsCommand` | Pide las incidencias del periodo, de todos los tipos o del elegido, y las personas para poner nombre a cada incidencia |
+| `SHOW_AUDIT_TRAIL` | `ShowAuditTrailCommand` | Pide las entradas de auditoría del periodo |
+
+- **Tablas sin Swing.** Cada resultado se convierte en una `ResultTable`: columnas y filas de textos en español, cada fila con su tono. La conversión vive en `view` y se prueba sin abrir ninguna ventana. `ResultTableView` solo la pinta: ajusta cada columna a su contenido y colorea cada fila con `ToneColors`. Las cinco pestañas usan la misma vista.
+- **Una pestaña, una consulta.** `QueryFrame` asocia cada pestaña con su `QueryAction`. Al cambiar de pestaña se ejecuta su consulta, así que lo que se ve está recién pedido, y «Actualizar» recarga las personas antes de repetirla.
+- **Interfaces pequeñas.** Cada comando recibe solo las interfaces que usa: `ShowAuditTrailCommand`, por ejemplo, solo ve un `PeriodSelection`, un `AuditTrailDisplay` y el gateway. La ventana implementa todas las interfaces `Display` y entrega cada pestaña como la interfaz de selección que le corresponde, así que los comandos no saben que existen pestañas.
+- **Estado de la conexión.** Cuando un resultado llega a la pantalla, la ventana se marca como conectada y borra el aviso anterior. Si el backend falla, `ReportingBackendProblems` lo explica igual que en el registro de asistencia.
+
+### Pruebas del frontend
+
+| Prueba | Qué comprueba |
+|---|---|
+| `QueryCommandsTest` | Con un gateway falso (`FakeQueryGateway`) que anota cada petición y una pantalla que anota lo que se le muestra (`RecordingScreen`): que cada consulta pide al backend el día, la persona, el periodo y el tipo elegidos y muestra la respuesta, y que el informe y los fichajes piden elegir antes una persona |
+| `DailyOverviewTableTest` | Las columnas del estado del día, una jornada con retraso, una persona sin horario y una entrada abierta detrás de los tramos cerrados |
+| `AttendanceReportSummaryTest` | El encabezado con la persona y el periodo, una fila por día con su día de la semana y los totales con y sin incidencias |
+| `ClockEventsTableTest` | El día, la hora, el tipo y el origen de cada fichaje, y que las correcciones manuales destacan |
+| `IncidentsTableTest` | Que cada incidencia lleva el nombre de su persona, que se conserva el código de una persona desconocida y que una incidencia sin desviación no muestra ninguna |
+| `AuditTrailTableTest` | El instante, la acción traducida, el sujeto y el detalle de cada entrada |
+| `DateRangeTest` | Que el periodo por defecto son los catorce días que terminan en el indicado |
+| `FrontendIndependenceTest` | Que la aplicación no importa clases del backend, de la base de datos, de Javalin, de `java.net.http` ni de Gson, y que `control` y `view` no importan Swing ni AWT |
+
+También se comprobó con el backend real en marcha, dibujando cada pestaña en una imagen: el estado del día de las cinco personas de los datos iniciales, el resumen de dos semanas de la oficinista con sus totales, sus fichajes, las incidencias de todas las personas y la auditoría de la carga inicial. Sin backend, la ventana se marca como desconectada y explica qué hacer. Con `curl` se comprobó además que el backend responde con `SCHEDULE_NOT_ASSIGNED`, `INVALID_DATE_RANGE` y `DATE_OUTSIDE_ASSIGNMENT_PERIOD` al informe de la persona sin horario, a un periodo que termina antes de empezar y a un periodo fuera de la asignación, tres códigos que la ventana traduce al español.
+
+### Límites conocidos del frontend
+
+- Las llamadas al backend se hacen en el hilo de Swing, como en el registro de asistencia.
+- Los resultados no se refrescan solos: se piden al abrir una pestaña, al pulsar «Consultar» y al pulsar «Actualizar». Si se cambian los filtros sin pulsar «Consultar», la tabla sigue mostrando la consulta anterior.
+- El detalle de la auditoría se muestra tal como lo registra el backend, en inglés, por ejemplo `CLOCK_IN at 2026-11-23T07:57 from INITIAL_DATA`.
+- Las tablas no se pueden ordenar ni exportar, y los periodos largos se muestran enteros, sin paginar.
 
 ## Cómo compilar y ejecutar
 
@@ -866,13 +971,23 @@ Con el backend en marcha, desde otro terminal:
 .\mvnw.cmd -pl attendance-app exec:exec
 ```
 
-Antes hay que haber ejecutado `.\mvnw.cmd clean install`, porque el frontend usa el módulo `presence-client` instalado en el repositorio local de Maven. Por defecto se conecta a `http://localhost:7070/api`. Si el backend escucha en otro puerto o en otra máquina:
+Antes hay que haber ejecutado `.\mvnw.cmd clean install`, porque el frontend usa los módulos `presence-client` y `presence-desktop` instalados en el repositorio local de Maven. Por defecto se conecta a `http://localhost:7070/api`. Si el backend escucha en otro puerto o en otra máquina:
 
 ```powershell
 $env:PRESENCE_BACKEND_URL = "http://localhost:8080/api"; .\mvnw.cmd -pl attendance-app exec:exec
 ```
 
 Desde IntelliJ IDEA basta con ejecutar la clase `software.ulpgc.presence.attendance.Main` del módulo `attendance-app`. La dirección también se puede dar con la opción de máquina virtual `-Dpresence.backend-url=http://localhost:8080/api`, que tiene prioridad sobre la variable de entorno.
+
+### Frontend de consulta
+
+Con el backend en marcha y tras el mismo `.\mvnw.cmd clean install`, desde otro terminal:
+
+```powershell
+.\mvnw.cmd -pl presence-query-app exec:exec
+```
+
+La dirección del backend se configura igual que en el registro de asistencia, con `PRESENCE_BACKEND_URL` o con `-Dpresence.backend-url`. Desde IntelliJ IDEA basta con ejecutar la clase `software.ulpgc.presence.query.Main` del módulo `presence-query-app`.
 
 ## Plan de desarrollo
 
