@@ -1,0 +1,49 @@
+package software.ulpgc.presence.query.swing;
+
+import software.ulpgc.presence.query.view.ResultTable;
+
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
+import javax.swing.table.TableCellRenderer;
+import java.util.List;
+import java.util.stream.IntStream;
+
+class ResultTableView extends JScrollPane {
+    private static final int ROW_PADDING = 8;
+    private static final int COLUMN_PADDING = 12;
+
+    private final ResultTableModel model;
+    private final JTable table;
+
+    ResultTableView(List<String> columns) {
+        this.model = new ResultTableModel(ResultTable.empty(columns));
+        this.table = new JTable(model);
+        table.setDefaultRenderer(Object.class, new ToneRenderer(model));
+        table.setRowHeight(table.getFontMetrics(table.getFont()).getHeight() + ROW_PADDING);
+        table.setFillsViewportHeight(true);
+        table.getTableHeader().setReorderingAllowed(false);
+        setViewportView(table);
+        fitColumnsToContent();
+    }
+
+    void display(ResultTable result) {
+        model.display(result);
+        fitColumnsToContent();
+    }
+
+    private void fitColumnsToContent() {
+        IntStream.range(0, table.getColumnCount())
+                .forEach(column -> table.getColumnModel().getColumn(column).setPreferredWidth(widestCellOf(column) + COLUMN_PADDING));
+    }
+
+    private int widestCellOf(int column) {
+        return IntStream.range(0, table.getRowCount())
+                .map(row -> table.prepareRenderer(table.getCellRenderer(row, column), row, column).getPreferredSize().width)
+                .reduce(headerWidthOf(column), Math::max);
+    }
+
+    private int headerWidthOf(int column) {
+        TableCellRenderer renderer = table.getTableHeader().getDefaultRenderer();
+        return renderer.getTableCellRendererComponent(table, table.getColumnName(column), false, false, -1, column).getPreferredSize().width;
+    }
+}
