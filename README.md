@@ -300,7 +300,7 @@ flowchart LR
 | `presence-backend` | Reglas de horarios y presencia, casos de uso, auditoría y persistencia | La base de datos, mediante sus adaptadores | Puertos de salida de la aplicación |
 | SQLite | Almacenamiento de personas, horarios, asignaciones, fichajes y auditoría | Solo con el backend | [Esquema de la base de datos](#esquema-de-la-base-de-datos) |
 
-Los frontends nunca acceden a la base de datos ni conocen las clases del backend. El backend tampoco depende de ningún componente visual. Ambas reglas se comprueban automáticamente con `ArchitectureRulesTest` en el backend y `ClientIndependenceTest` en el cliente.
+Los frontends nunca acceden a la base de datos ni conocen las clases del backend. El backend tampoco depende de ningún componente visual. Ambas reglas se comprueban automáticamente: `ArchitectureRulesTest` en el backend, `ClientIndependenceTest` en el cliente y `FrontendIndependenceTest` en el frontend de registro de asistencia.
 
 ## Arquitectura interna del backend
 
@@ -741,6 +741,71 @@ Las pruebas del cliente arrancan el backend real en un puerto libre, sobre una b
 | `ClientJsonTest` | Que el JSON que envía el cliente coincide con el contrato |
 | `UnavailableBackendTest` | Que un backend que no responde se detecta sin bloquear al frontend |
 
+## Frontend de registro de asistencia: `attendance-app`
+
+Es la aplicación de escritorio en la que una persona ficha su entrada y su salida. Muestra si está dentro o fuera y cómo va su jornada, y permite registrar una corrección cuando olvidó fichar. Solo conoce la interfaz `AttendanceGateway` de `presence-client`: no sabe que detrás hay HTTP, Javalin o SQLite.
+
+### Qué permite hacer
+
+- **Elegir a la persona** en una lista que se carga del backend.
+- **Fichar la entrada o la salida** con dos botones grandes. El fichaje se envía con origen `ATTENDANCE_APP` y sin hora, así que la hora la pone el reloj del backend. La ventana confirma lo registrado, por ejemplo «Entrada registrada el 25/11/2026 a las 10:00».
+- **Ver la presencia actual**: si está dentro y desde cuándo, el estado de la jornada de hoy, el horario previsto, el tiempo trabajado frente al previsto con su desviación y las incidencias del día.
+- **Registrar una corrección**: un fichaje olvidado con su fecha y hora reales, en formato `dd/MM/aaaa HH:mm`. Se envía con origen `MANUAL_CORRECTION`, así que en la auditoría se distingue de un fichaje normal.
+- **Saber si hay conexión con el backend.** Si deja de responder, la ventana lo indica y basta con pulsar «Actualizar» cuando vuelva.
+
+### Diseño del frontend
+
+La ventana no toma decisiones: cada botón ejecuta un comando, y cada comando habla con el backend a través del gateway y devuelve el resultado a la pantalla a través de interfaces. Así se ejecuta «Fichar entrada»:
+
+```mermaid
+flowchart LR
+    FRAME[AttendanceFrame] -- "run(CLOCK_IN)" --> DECORATOR[ReportingBackendProblems]
+    DECORATOR -- execute --> COMMAND[ClockCommand]
+    COMMAND -- "clock(...)" --> GATEWAY[[AttendanceGateway]]
+    COMMAND -- "showSuccess y showPresence" --> DISPLAY[[AttendanceDisplay]]
+    DECORATOR -- "showProblem si el backend falla" --> DISPLAY
+    FRAME -. implementa .-> DISPLAY
+```
+
+| Paquete | Contenido |
+|---|---|
+| `view` | Lo que los comandos necesitan de la pantalla (`AttendanceDisplay`, `EmployeeSelection` y `CorrectionForm`), los textos en español (`SpanishTexts`) y el resumen de la presencia que se muestra (`PresenceSummary`) |
+| `control` | Las acciones del usuario como comandos y el decorador que informa de los problemas con el backend |
+| `swing` | La ventana `AttendanceFrame`, el panel de presencia, el diálogo de corrección, cómo se muestran las personas y los tipos de fichaje en las listas, y el aspecto visual |
+| raíz | `AttendanceApplication`, que crea la ventana y le conecta los comandos, y `Main`, que la arranca sobre `HttpPresenceGateway` |
+
+Los paquetes `view` y `control` no importan nada de Swing ni de AWT, así que los comandos se prueban sin abrir ninguna ventana y la interfaz gráfica podría sustituirse sin tocarlos.
+
+| Acción | Comando | Qué hace |
+|---|---|---|
+| `REFRESH` | `RefreshCommand` | Si no hay ninguna persona elegida, carga la lista con `LoadEmployeesCommand`; si la hay, vuelve a pedir su presencia. Es lo primero que se ejecuta al abrir la ventana |
+| `SHOW_PRESENCE` | `ShowPresenceCommand` | Muestra la presencia de la persona elegida cada vez que cambia la selección |
+| `CLOCK_IN` y `CLOCK_OUT` | `ClockCommand` | Registra la entrada o la salida, confirma la hora registrada y actualiza la presencia |
+| `REGISTER_CORRECTION` | `RegisterCorrectionCommand` | Pide el tipo de fichaje y su fecha y hora reales, los registra como corrección y actualiza la presencia |
+
+- **Command.** La ventana guarda un comando por cada `AttendanceAction` en un `EnumMap`, y cada botón solo ejecuta el suyo. La ventana no sabe qué hace cada acción ni que existe un backend.
+- **Decorator.** `ReportingBackendProblems` envuelve cada comando, así que ninguno repite el tratamiento de errores. Si el backend no responde, marca la ventana como desconectada y lo explica. Si rechaza la operación, traduce su código de error a un mensaje en español: `DUPLICATE_CLOCK_IN`, por ejemplo, se muestra como «Ya hay una entrada abierta: ficha antes la salida.». Ante un código desconocido muestra el mensaje del propio backend.
+- **Inversión de dependencias.** Los comandos dependen de las interfaces de `view` y de `AttendanceGateway`, nunca de clases concretas. `AttendanceApplication.assembledOver` recibe el gateway desde fuera: `Main` le pasa un `HttpPresenceGateway` con la dirección configurada, y las pruebas construyen los comandos sobre un gateway falso.
+- **Textos en español.** `SpanishTexts` traduce los estados, los tipos de fichaje, las incidencias, las duraciones («7 h 04 min», «-7 h 23 min») y los códigos de error. `PresenceSummary` convierte la presencia actual en las líneas que muestra el panel.
+- **Aspecto.** `DesktopLookAndFeel` aplica el aspecto del sistema operativo y la fuente Segoe UI, si está instalada, con 13 puntos como mínimo para que todo se lea con comodidad.
+
+### Pruebas del frontend
+
+| Prueba | Qué comprueba |
+|---|---|
+| `AttendanceCommandsTest` | Con un gateway falso (`FakeAttendanceGateway`) y una pantalla que anota lo que se le muestra (`RecordingScreen`): carga de personas, entrada y salida con su origen, fichar sin persona elegida, corrección con su hora, corrección cancelada, «Actualizar» con y sin persona elegida, rechazos conocidos y desconocidos del backend y backend sin conexión |
+| `PresenceSummaryTest` | Persona dentro y fuera, jornada partida con todos sus tramos, día de descanso y persona sin horario asignado |
+| `SpanishTextsTest` | Que cada estado diario, tipo de fichaje e incidencia tiene su texto, el formato de las duraciones con y sin signo y la traducción de los códigos de error |
+| `FrontendIndependenceTest` | Que la aplicación no importa clases del backend, de la base de datos, de Javalin, de `java.net.http` ni de Gson, y que `control` y `view` no importan Swing ni AWT |
+
+También se comprobó con el backend real en marcha, dibujando la ventana en una imagen: carga las personas de los datos iniciales, muestra el estado de su jornada, refleja la entrada en cuanto se ficha y explica en rojo el intento de fichar una segunda entrada seguida.
+
+### Límites conocidos del frontend
+
+- Las llamadas al backend se hacen en el hilo de Swing. Con un backend lento, la ventana puede quedarse parada hasta el tiempo de espera del cliente: 3 segundos para conectar y 15 para cada petición.
+- La presencia no se refresca sola: se actualiza al elegir a una persona, al fichar y al pulsar «Actualizar».
+- No hay identificación: desde la ventana se puede fichar por cualquier persona de la lista. En una instalación real habría que identificarla, por ejemplo con una tarjeta o un PIN.
+
 ## Cómo compilar y ejecutar
 
 Se necesita un JDK 25 o superior (el proyecto se ha desarrollado con OpenJDK 27) y Maven 3.9 o superior. IntelliJ IDEA ya incluye Maven.
@@ -769,7 +834,7 @@ Invoke-RestMethod -Method Post -Uri http://localhost:7070/api/employees/EMP-001/
 
 Desde IntelliJ IDEA basta con ejecutar la clase `software.ulpgc.presence.infrastructure.Main` del módulo `presence-backend`, con la raíz del repositorio como directorio de trabajo. Conviene añadir la opción de máquina virtual `--enable-native-access=ALL-UNNAMED`, que permite al driver de SQLite cargar su librería nativa sin avisos. El comando de Maven ya la incluye.
 
-### Configuración
+### Configuración del backend
 
 | Ajuste | Propiedad | Variable de entorno | Valor por defecto |
 |---|---|---|---|
@@ -786,6 +851,22 @@ $env:PRESENCE_PORT = "8080"; mvn -pl presence-backend exec:exec
 ```
 
 Para empezar de cero con los datos iniciales basta con detener el backend y borrar `data/presence.db`.
+
+### Frontend de registro de asistencia
+
+Con el backend en marcha, desde otro terminal:
+
+```powershell
+mvn -pl attendance-app exec:exec
+```
+
+Antes hay que haber ejecutado `mvn clean install`, porque el frontend usa el módulo `presence-client` instalado en el repositorio local de Maven. Por defecto se conecta a `http://localhost:7070/api`. Si el backend escucha en otro puerto o en otra máquina:
+
+```powershell
+$env:PRESENCE_BACKEND_URL = "http://localhost:8080/api"; mvn -pl attendance-app exec:exec
+```
+
+Desde IntelliJ IDEA basta con ejecutar la clase `software.ulpgc.presence.attendance.Main` del módulo `attendance-app`. La dirección también se puede dar con la opción de máquina virtual `-Dpresence.backend-url=http://localhost:8080/api`, que tiene prioridad sobre la variable de entorno.
 
 ## Plan de desarrollo
 

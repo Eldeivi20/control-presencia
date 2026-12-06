@@ -1,0 +1,98 @@
+package software.ulpgc.presence.attendance.view;
+
+import software.ulpgc.presence.client.BackendRejectedRequestException;
+import software.ulpgc.presence.client.model.ClockEvent;
+import software.ulpgc.presence.client.model.ClockEventType;
+import software.ulpgc.presence.client.model.DailyStatus;
+import software.ulpgc.presence.client.model.Incident;
+import software.ulpgc.presence.client.model.IncidentType;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.EnumMap;
+import java.util.Map;
+
+public final class SpanishTexts {
+    public static final String NO_EMPLOYEE_SELECTED = "Selecciona primero una persona.";
+    public static final String UNAVAILABLE_BACKEND = "No se puede conectar con el backend. Comprueba que está arrancado y pulsa Actualizar.";
+
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
+    private static final int MINUTES_PER_HOUR = 60;
+
+    private static final Map<DailyStatus, String> STATUSES = new EnumMap<>(Map.of(
+            DailyStatus.REST_DAY, "Día de descanso",
+            DailyStatus.NOT_STARTED, "Jornada sin empezar",
+            DailyStatus.PRESENT, "Presente",
+            DailyStatus.PENDING_CLOCK_OUT, "Salida pendiente",
+            DailyStatus.ABSENT, "Ausente",
+            DailyStatus.COMPLIANT, "Jornada conforme",
+            DailyStatus.WITH_INCIDENTS, "Con incidencias"));
+
+    private static final Map<IncidentType, String> INCIDENTS = new EnumMap<>(Map.of(
+            IncidentType.LATE_ARRIVAL, "Retraso",
+            IncidentType.EARLY_DEPARTURE, "Salida temprana",
+            IncidentType.ABSENCE, "Ausencia",
+            IncidentType.MISSING_CLOCK_OUT, "Salida pendiente de fichar",
+            IncidentType.WORK_OUTSIDE_SCHEDULE, "Trabajo fuera de horario"));
+
+    private static final Map<ClockEventType, String> CLOCK_EVENTS = new EnumMap<>(Map.of(
+            ClockEventType.CLOCK_IN, "Entrada",
+            ClockEventType.CLOCK_OUT, "Salida"));
+
+    private static final Map<String, String> PROBLEMS_BY_ERROR_CODE = Map.of(
+            "DUPLICATE_CLOCK_IN", "Ya hay una entrada abierta: ficha antes la salida.",
+            "CLOCK_OUT_WITHOUT_CLOCK_IN", "No hay ninguna entrada abierta que cerrar.",
+            "CLOCK_EVENT_OUT_OF_ORDER", "El fichaje debe ser posterior al último registrado.",
+            "CLOCK_EVENT_IN_THE_FUTURE", "No se puede registrar un fichaje con una hora futura.",
+            "SCHEDULE_NOT_ASSIGNED", "Esta persona no tiene ningún horario asignado.",
+            "DATE_OUTSIDE_ASSIGNMENT_PERIOD", "La fecha queda fuera del periodo de su horario asignado.",
+            "EMPLOYEE_NOT_FOUND", "La persona seleccionada no existe en el backend.",
+            "MISSING_REQUIRED_VALUE", "Faltan datos obligatorios en la petición.",
+            "INVALID_REQUEST", "La petición enviada al backend no es válida.");
+
+    private SpanishTexts() {
+    }
+
+    public static String statusOf(DailyStatus status) {
+        return STATUSES.get(status);
+    }
+
+    public static String clockTypeOf(ClockEventType type) {
+        return CLOCK_EVENTS.get(type);
+    }
+
+    public static String incidentOf(Incident incident) {
+        String label = INCIDENTS.get(incident.type());
+        return incident.deviationMinutes() > 0 ? label + " de " + durationOf(incident.deviationMinutes()) : label;
+    }
+
+    public static String durationOf(long minutes) {
+        long absoluteMinutes = Math.abs(minutes);
+        String duration = absoluteMinutes < MINUTES_PER_HOUR
+                ? absoluteMinutes + " min"
+                : absoluteMinutes / MINUTES_PER_HOUR + " h " + String.format("%02d", absoluteMinutes % MINUTES_PER_HOUR) + " min";
+        return minutes < 0 ? "-" + duration : duration;
+    }
+
+    public static String signedDurationOf(long minutes) {
+        return minutes > 0 ? "+" + durationOf(minutes) : durationOf(minutes);
+    }
+
+    public static String dateOf(LocalDate date) {
+        return DATE.format(date);
+    }
+
+    public static String timeOf(LocalDateTime dateTime) {
+        return TIME.format(dateTime);
+    }
+
+    public static String registeredClockEventOf(ClockEvent event) {
+        return clockTypeOf(event.type()) + " registrada el " + dateOf(event.occurredAt().toLocalDate()) + " a las " + timeOf(event.occurredAt());
+    }
+
+    public static String problemOf(BackendRejectedRequestException rejection) {
+        return PROBLEMS_BY_ERROR_CODE.getOrDefault(rejection.errorCode(), "El backend rechazó la operación: " + rejection.getMessage());
+    }
+}

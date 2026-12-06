@@ -12,6 +12,7 @@
     <modules>
         <module>presence-backend</module>
         <module>presence-client</module>
+        <module>attendance-app</module>
     </modules>
 
     <properties>
