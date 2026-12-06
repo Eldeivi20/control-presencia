@@ -7,10 +7,10 @@ import software.ulpgc.presence.desktop.view.SpanishTexts;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 import static software.ulpgc.presence.desktop.view.SpanishTexts.dateOf;
 import static software.ulpgc.presence.desktop.view.SpanishTexts.durationOf;
+import static software.ulpgc.presence.desktop.view.SpanishTexts.intervalsOf;
 import static software.ulpgc.presence.desktop.view.SpanishTexts.signedDurationOf;
 import static software.ulpgc.presence.desktop.view.SpanishTexts.statusOf;
 import static software.ulpgc.presence.desktop.view.SpanishTexts.timeOf;
@@ -47,9 +47,7 @@ public record PresenceSummary(String headline,
 
     private static String expectedHoursOf(DailyAttendance day) {
         if (day.expected().isEmpty()) return "Horario previsto: sin trabajo previsto";
-        return "Horario previsto: " + day.expected().stream()
-                .map(interval -> timeOf(interval.start()) + " a " + timeOf(interval.end()))
-                .collect(Collectors.joining(" y "));
+        return "Horario previsto: " + intervalsOf(day.expected());
     }
 
     private static String workedTimeOf(DailyAttendance day) {
