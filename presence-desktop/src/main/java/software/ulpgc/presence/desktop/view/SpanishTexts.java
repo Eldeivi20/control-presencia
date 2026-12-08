@@ -12,6 +12,7 @@ import software.ulpgc.presence.client.model.Interval;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.EnumMap;
 import java.util.List;
@@ -72,8 +73,20 @@ public final class SpanishTexts {
             entry("SCHEDULE_NOT_ASSIGNED", "Esta persona no tiene ningún horario asignado."),
             entry("DATE_OUTSIDE_ASSIGNMENT_PERIOD", "La fecha queda fuera del periodo de su horario asignado."),
             entry("EMPLOYEE_NOT_FOUND", "La persona seleccionada no existe en el backend."),
+            entry("EMPLOYEE_ALREADY_EXISTS", "Ya hay una persona dada de alta con ese código."),
+            entry("SCHEDULE_NOT_FOUND", "El horario seleccionado no existe en el backend."),
+            entry("SCHEDULE_ALREADY_EXISTS", "Ya hay un horario definido con ese código."),
+            entry("OVERLAPPING_ASSIGNMENT", "Esta persona ya tiene un horario asignado durante parte de ese periodo."),
+            entry("NO_WORKING_DAYS", "Marca al menos un día de trabajo."),
+            entry("CONTINUOUS_SCHEDULE_NEEDS_ONE_SLOT", "Un horario corrido necesita exactamente un tramo al día."),
+            entry("SPLIT_SCHEDULE_NEEDS_TWO_SLOTS", "Un horario partido necesita al menos dos tramos al día."),
+            entry("OVERLAPPING_TIME_SLOTS", "Los tramos no pueden solaparse entre sí ni con el primer tramo del día siguiente."),
+            entry("ROTATION_WITHOUT_SHIFTS", "El ciclo necesita al menos un día con turno."),
+            entry("OVERLAPPING_SHIFTS", "Los turnos de días consecutivos del ciclo no pueden solaparse."),
+            entry("ON_CALL_SCHEDULE_WITHOUT_GUARDS", "Un horario de guardias necesita al menos una guardia."),
+            entry("OVERLAPPING_GUARDS", "Las guardias no pueden solaparse."),
             entry("INVALID_DATE_RANGE", "La fecha final del periodo no puede ser anterior a la inicial."),
-            entry("MISSING_REQUIRED_VALUE", "Faltan datos obligatorios en la petición."),
+            entry("MISSING_REQUIRED_VALUE", "Faltan datos obligatorios: revisa que todos los campos estén rellenos."),
             entry("INVALID_REQUEST", "La petición enviada al backend no es válida."));
 
     private SpanishTexts() {
@@ -130,6 +143,10 @@ public final class SpanishTexts {
 
     public static String timeOf(LocalDateTime dateTime) {
         return TIME.format(dateTime);
+    }
+
+    public static String timeOf(LocalTime time) {
+        return TIME.format(time);
     }
 
     public static String dateTimeOf(LocalDateTime dateTime) {

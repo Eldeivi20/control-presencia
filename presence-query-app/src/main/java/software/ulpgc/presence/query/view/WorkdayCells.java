@@ -7,12 +7,12 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import static software.ulpgc.presence.desktop.view.ResultTable.NO_VALUE;
 import static software.ulpgc.presence.desktop.view.SpanishTexts.durationOf;
 import static software.ulpgc.presence.desktop.view.SpanishTexts.intervalsOf;
 import static software.ulpgc.presence.desktop.view.SpanishTexts.signedDurationOf;
 import static software.ulpgc.presence.desktop.view.SpanishTexts.statusOf;
 import static software.ulpgc.presence.desktop.view.SpanishTexts.timeOf;
-import static software.ulpgc.presence.query.view.ResultTable.NO_VALUE;
 
 final class WorkdayCells {
     static final List<String> COLUMNS = List.of("Estado", "Horario previsto", "Tramos trabajados", "Trabajado", "Desviación", "Incidencias");

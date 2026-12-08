@@ -1,4 +1,4 @@
-package software.ulpgc.presence.query.view;
+package software.ulpgc.presence.desktop.view;
 
 import org.junit.jupiter.api.Test;
 

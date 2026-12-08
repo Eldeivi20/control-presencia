@@ -1,8 +1,10 @@
 package software.ulpgc.presence.query.swing;
 
+import software.ulpgc.presence.desktop.swing.DateField;
+import software.ulpgc.presence.desktop.swing.ResultTableView;
+import software.ulpgc.presence.desktop.view.ResultTable;
 import software.ulpgc.presence.query.view.DailyOverviewTable;
 import software.ulpgc.presence.query.view.DaySelection;
-import software.ulpgc.presence.query.view.ResultTable;
 
 import javax.swing.JLabel;
 import java.time.LocalDate;

@@ -1,6 +1,4 @@
-package software.ulpgc.presence.query.swing;
-
-import software.ulpgc.presence.desktop.swing.ToneColors;
+package software.ulpgc.presence.desktop.swing;
 
 import javax.swing.BorderFactory;
 import javax.swing.JTable;
@@ -21,6 +19,11 @@ class ToneRenderer extends DefaultTableCellRenderer {
         super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
         if (!isSelected) setForeground(ToneColors.of(model.toneOf(row)));
         setBorder(BorderFactory.createEmptyBorder(0, HORIZONTAL_PADDING, 0, HORIZONTAL_PADDING));
+        setToolTipText(isCutOffIn(table, column) ? getText() : null);
         return this;
+    }
+
+    private boolean isCutOffIn(JTable table, int column) {
+        return getPreferredSize().width > table.getColumnModel().getColumn(column).getWidth();
     }
 }

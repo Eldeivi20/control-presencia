@@ -1,7 +1,7 @@
-package software.ulpgc.presence.query.swing;
+package software.ulpgc.presence.desktop.swing;
 
+import software.ulpgc.presence.desktop.view.ResultTable;
 import software.ulpgc.presence.desktop.view.Tone;
-import software.ulpgc.presence.query.view.ResultTable;
 
 import javax.swing.table.AbstractTableModel;
 

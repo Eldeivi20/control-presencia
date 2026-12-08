@@ -15,6 +15,7 @@
         <module>presence-desktop</module>
         <module>attendance-app</module>
         <module>presence-query-app</module>
+        <module>schedule-admin-app</module>
     </modules>
 
     <properties>
