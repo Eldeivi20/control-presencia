@@ -66,10 +66,12 @@ public final class ScheduleDetails {
     }
 
     private static String stretchOf(Stretch stretch) {
-        RotationDay day = stretch.day();
-        return day.rest()
-                ? stretch.days() + " de descanso"
-                : stretch.days() + " de " + day.name() + " (" + timeOf(day.start()) + " a " + timeOf(day.end()) + ")";
+        String day = rotationDayOf(stretch.day());
+        return stretch.days() == 1 ? day : stretch.days() + " de " + day;
+    }
+
+    private static String rotationDayOf(RotationDay day) {
+        return day.rest() ? "descanso" : day.name() + " (" + timeOf(day.start()) + " a " + timeOf(day.end()) + ")";
     }
 
     private static String guardsDetailOf(Schedule schedule) {

@@ -1,10 +1,12 @@
 package software.ulpgc.presence.admin.view;
 
 import org.junit.jupiter.api.Test;
+import software.ulpgc.presence.client.model.RotationDay;
 import software.ulpgc.presence.client.model.Schedule;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 
 import static java.time.DayOfWeek.FRIDAY;
@@ -43,6 +45,14 @@ class ScheduleDetailsTest {
     void shiftCyclesGroupTheDaysThatRepeatInARow() {
         assertEquals("Ciclo de 8 días desde el 02/11/2026: 2 de Mañana (07:00 a 15:00), 2 de Tarde (15:00 a 23:00), "
                 + "2 de Noche (23:00 a 07:00) y 2 de descanso", ScheduleDetails.of(HOSPITAL_WARD));
+    }
+
+    @Test
+    void daysThatDoNotRepeatInARowAreNotCounted() {
+        Schedule lab = Schedule.rotatingShifts("lab-shifts", "Laboratorio", LocalDate.of(2026, 12, 7), List.of(
+                RotationDay.shift("Mañana", LocalTime.of(7, 0), LocalTime.of(15, 0)), RotationDay.restDay(),
+                RotationDay.shift("Mañana", LocalTime.of(7, 0), LocalTime.of(15, 0))));
+        assertEquals("Ciclo de 3 días desde el 07/12/2026: Mañana (07:00 a 15:00), descanso y Mañana (07:00 a 15:00)", ScheduleDetails.of(lab));
     }
 
     @Test
