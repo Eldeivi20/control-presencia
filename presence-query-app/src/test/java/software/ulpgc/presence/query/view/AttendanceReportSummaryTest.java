@@ -2,6 +2,8 @@ package software.ulpgc.presence.query.view;
 
 import org.junit.jupiter.api.Test;
 import software.ulpgc.presence.client.model.AttendanceReport;
+import software.ulpgc.presence.desktop.view.ResultRow;
+import software.ulpgc.presence.desktop.view.ResultTable;
 import software.ulpgc.presence.desktop.view.Tone;
 
 import java.util.List;

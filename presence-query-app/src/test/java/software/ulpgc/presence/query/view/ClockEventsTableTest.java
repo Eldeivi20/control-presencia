@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import software.ulpgc.presence.client.model.ClockEvent;
 import software.ulpgc.presence.client.model.ClockEventOrigin;
 import software.ulpgc.presence.client.model.ClockEventType;
+import software.ulpgc.presence.desktop.view.ResultRow;
 import software.ulpgc.presence.desktop.view.Tone;
 
 import java.util.List;

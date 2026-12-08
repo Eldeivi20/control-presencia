@@ -1,9 +1,11 @@
 package software.ulpgc.presence.query.swing;
 
+import software.ulpgc.presence.desktop.swing.PeriodFields;
+import software.ulpgc.presence.desktop.swing.ResultTableView;
+import software.ulpgc.presence.desktop.view.DateRange;
+import software.ulpgc.presence.desktop.view.PeriodSelection;
+import software.ulpgc.presence.desktop.view.ResultTable;
 import software.ulpgc.presence.query.view.AuditTrailTable;
-import software.ulpgc.presence.query.view.DateRange;
-import software.ulpgc.presence.query.view.PeriodSelection;
-import software.ulpgc.presence.query.view.ResultTable;
 
 import java.time.LocalDate;
 

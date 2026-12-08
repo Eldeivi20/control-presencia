@@ -1,6 +1,6 @@
-package software.ulpgc.presence.query.swing;
+package software.ulpgc.presence.desktop.swing;
 
-import software.ulpgc.presence.query.view.ResultTable;
+import software.ulpgc.presence.desktop.view.ResultTable;
 
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
@@ -8,14 +8,14 @@ import javax.swing.table.TableCellRenderer;
 import java.util.List;
 import java.util.stream.IntStream;
 
-class ResultTableView extends JScrollPane {
+public class ResultTableView extends JScrollPane {
     private static final int ROW_PADDING = 8;
     private static final int COLUMN_PADDING = 12;
 
     private final ResultTableModel model;
     private final JTable table;
 
-    ResultTableView(List<String> columns) {
+    public ResultTableView(List<String> columns) {
         this.model = new ResultTableModel(ResultTable.empty(columns));
         this.table = new JTable(model);
         table.setDefaultRenderer(Object.class, new ToneRenderer(model));
@@ -26,7 +26,7 @@ class ResultTableView extends JScrollPane {
         fitColumnsToContent();
     }
 
-    void display(ResultTable result) {
+    public void display(ResultTable result) {
         model.display(result);
         fitColumnsToContent();
     }

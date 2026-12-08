@@ -2,11 +2,13 @@ package software.ulpgc.presence.query.swing;
 
 import software.ulpgc.presence.client.model.Employee;
 import software.ulpgc.presence.desktop.swing.EmployeeSelector;
+import software.ulpgc.presence.desktop.swing.PeriodFields;
+import software.ulpgc.presence.desktop.swing.ResultTableView;
+import software.ulpgc.presence.desktop.view.DateRange;
 import software.ulpgc.presence.desktop.view.EmployeeSelection;
+import software.ulpgc.presence.desktop.view.PeriodSelection;
+import software.ulpgc.presence.desktop.view.ResultTable;
 import software.ulpgc.presence.query.view.ClockEventsTable;
-import software.ulpgc.presence.query.view.DateRange;
-import software.ulpgc.presence.query.view.PeriodSelection;
-import software.ulpgc.presence.query.view.ResultTable;
 
 import javax.swing.JLabel;
 import java.time.LocalDate;

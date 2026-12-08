@@ -1,6 +1,4 @@
-package software.ulpgc.presence.query.swing;
-
-import software.ulpgc.presence.desktop.swing.ToneColors;
+package software.ulpgc.presence.desktop.swing;
 
 import javax.swing.BorderFactory;
 import javax.swing.JTable;

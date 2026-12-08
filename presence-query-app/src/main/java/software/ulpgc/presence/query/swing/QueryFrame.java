@@ -12,6 +12,7 @@ import software.ulpgc.presence.desktop.swing.MessageLabel;
 import software.ulpgc.presence.desktop.view.EmployeeSelection;
 import software.ulpgc.presence.desktop.view.EmployeesDisplay;
 import software.ulpgc.presence.desktop.view.FeedbackDisplay;
+import software.ulpgc.presence.desktop.view.PeriodSelection;
 import software.ulpgc.presence.query.control.QueryAction;
 import software.ulpgc.presence.query.view.AttendanceReportDisplay;
 import software.ulpgc.presence.query.view.AttendanceReportSummary;
@@ -25,7 +26,6 @@ import software.ulpgc.presence.query.view.DaySelection;
 import software.ulpgc.presence.query.view.IncidentTypeSelection;
 import software.ulpgc.presence.query.view.IncidentsDisplay;
 import software.ulpgc.presence.query.view.IncidentsTable;
-import software.ulpgc.presence.query.view.PeriodSelection;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;

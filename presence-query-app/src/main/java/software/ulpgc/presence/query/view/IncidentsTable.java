@@ -2,6 +2,8 @@ package software.ulpgc.presence.query.view;
 
 import software.ulpgc.presence.client.model.Employee;
 import software.ulpgc.presence.client.model.Incident;
+import software.ulpgc.presence.desktop.view.ResultRow;
+import software.ulpgc.presence.desktop.view.ResultTable;
 import software.ulpgc.presence.desktop.view.SpanishTexts;
 import software.ulpgc.presence.desktop.view.Tone;
 
