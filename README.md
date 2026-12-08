@@ -747,23 +747,26 @@ Las pruebas del cliente arrancan el backend real en un puerto libre, sobre una b
 
 ## Piezas comunes de escritorio: `presence-desktop`
 
-Los tres frontends eligen personas, informan de los problemas con el backend, escriben fechas y duraciones en español y colorean los estados del mismo modo. Para no repetir ese código en cada aplicación, vive en este módulo, que solo depende de `presence-client`. Se extrajo del frontend de registro de asistencia al empezar el de consulta.
+Los tres frontends eligen personas, informan de los problemas con el backend, escriben fechas y duraciones en español y colorean los estados del mismo modo, y los de consulta y de definición de horarios muestran además tablas de resultados y piden periodos. Para no repetir ese código en cada aplicación, vive en este módulo, que solo depende de `presence-client`. Se extrajo del frontend de registro de asistencia al empezar el de consulta, y al empezar el de definición de horarios recibió las tablas, los campos de fecha y la lista genérica que comparten esos dos.
 
 | Paquete | Contenido |
 |---|---|
 | `control` | La interfaz `Command`, el decorador `ReportingBackendProblems` y `LoadEmployeesCommand`, que carga la lista de personas |
-| `view` | Las interfaces de pantalla comunes (`FeedbackDisplay`, `EmployeesDisplay` y `EmployeeSelection`), los textos en español (`SpanishTexts`) y el tono con el que se muestra cada resultado (`Tone`) |
-| `swing` | El aspecto visual (`DesktopLookAndFeel`), la lista de personas (`EmployeeSelector` y `EmployeeRenderer`), el indicador de conexión (`BackendAvailabilityLabel`), la línea de mensajes (`MessageLabel`) y los colores de cada tono (`ToneColors`) |
+| `view` | Las interfaces de pantalla comunes (`FeedbackDisplay`, `SuccessDisplay`, `EmployeesDisplay`, `EmployeeSelection` y `PeriodSelection`), el periodo elegido (`DateRange`), las tablas de resultados sin Swing (`ResultTable` y `ResultRow`), los textos en español (`SpanishTexts`) y el tono con el que se muestra cada resultado (`Tone`) |
+| `swing` | El aspecto visual (`DesktopLookAndFeel`), la lista genérica (`ItemSelector`) y la de personas (`EmployeeSelector`), los campos de fecha y de periodo (`DateField` y `PeriodFields`), la vista que pinta cualquier `ResultTable` (`ResultTableView`), el indicador de conexión (`BackendAvailabilityLabel`), la línea de mensajes (`MessageLabel`) y los colores de cada tono (`ToneColors`) |
 
 - **Tono.** `Tone` decide qué significa cada resultado (neutro, correcto, requiere atención o problema) sin saber nada de colores: una jornada conforme es correcta, un retraso requiere atención y una ausencia es un problema. `ToneColors` decide después el color de cada tono en Swing. Así la decisión se prueba sin abrir ninguna ventana y todas las aplicaciones colorean igual.
-- **Textos en español.** `SpanishTexts` traduce los estados, los tipos y orígenes de fichaje, las incidencias, las acciones de auditoría y los códigos de error, y da formato a fechas («miércoles 25/11/2026»), horas, tramos («12:00 a 16:00 y 20:00 a 00:00») y duraciones («7 h 04 min», «-7 h 23 min»).
+- **Textos en español.** `SpanishTexts` traduce los estados, los tipos y orígenes de fichaje, las incidencias, las acciones de auditoría y los códigos de error, incluidos los de las reglas de los horarios, y da formato a fechas («miércoles 25/11/2026»), horas, tramos («12:00 a 16:00 y 20:00 a 00:00») y duraciones («7 h 04 min», «-7 h 23 min»).
+- **Lista genérica.** `ItemSelector` muestra cualquier lista con el texto que se le indique y, al recargarla, conserva el elemento elegido si sigue en ella. `EmployeeSelector`, la lista de personas, es un `ItemSelector`, y el frontend de definición de horarios usa otros dos: uno para los horarios y otro para sus tipos.
+- **Tablas.** `ResultTableView` pinta cualquier `ResultTable` y colorea cada fila con `ToneColors`. Cada columna se ajusta a su contenido y, si no caben todas, la última, que suele ser la del detalle, es la que cede espacio. El texto que queda cortado se ve entero al pasar el ratón por encima.
 
 | Prueba | Qué comprueba |
 |---|---|
 | `ReportingBackendProblemsTest` | Que un rechazo conocido se explica en español, que uno desconocido muestra el mensaje del backend, que un backend sin conexión se marca como desconectado y que un comando correcto no muestra ningún aviso |
 | `LoadEmployeesCommandTest` | Que las personas cargadas llegan a la pantalla |
-| `SpanishTextsTest` | Que cada estado, tipo y origen de fichaje, incidencia y acción de auditoría tiene su texto, y el formato de personas, fechas, tramos, duraciones y errores |
+| `SpanishTextsTest` | Que cada estado, tipo y origen de fichaje, incidencia y acción de auditoría tiene su texto, que las reglas de los horarios rechazadas por el backend se explican en español, y el formato de personas, fechas, horas, tramos, duraciones y errores |
 | `ToneTest` | El tono de cada estado diario y de cada tipo de incidencia |
+| `DateRangeTest` | Que el periodo por defecto son los catorce días que terminan en el indicado |
 | `DesktopIndependenceTest` | Que el módulo no importa clases del backend, de la base de datos ni del transporte HTTP, y que `control` y `view` no importan Swing ni AWT |
 
 ## Frontend de registro de asistencia: `attendance-app`
@@ -870,9 +873,9 @@ flowchart LR
 
 | Paquete | Contenido |
 |---|---|
-| `view` | Lo que los comandos leen de la pantalla (`DaySelection`, `PeriodSelection` e `IncidentTypeSelection`), lo que le muestran (una interfaz `Display` por consulta), el periodo consultado (`DateRange`) y las tablas en español que se muestran (`ResultTable`, construida por `DailyOverviewTable`, `AttendanceReportSummary`, `ClockEventsTable`, `IncidentsTable` y `AuditTrailTable`) |
+| `view` | Lo que los comandos leen de la pantalla (`DaySelection` e `IncidentTypeSelection`, además del `PeriodSelection` común), lo que le muestran (una interfaz `Display` por consulta) y las tablas en español que se muestran, construidas por `DailyOverviewTable`, `AttendanceReportSummary`, `ClockEventsTable`, `IncidentsTable` y `AuditTrailTable` |
 | `control` | Un comando por consulta y la enumeración `QueryAction` |
-| `swing` | La ventana `QueryFrame`, una pestaña por consulta, los campos de día y de periodo, el selector de tipo de incidencia y la vista que pinta cualquier `ResultTable` |
+| `swing` | La ventana `QueryFrame`, una pestaña por consulta y el selector de tipo de incidencia |
 | raíz | `QueryApplication`, que crea la ventana y le conecta los comandos, y `Main`, que la arranca sobre `HttpPresenceGateway` |
 
 | Acción | Comando | Qué hace |
@@ -884,7 +887,7 @@ flowchart LR
 | `SHOW_INCIDENTS` | `ShowIncidentsCommand` | Pide las incidencias del periodo, de todos los tipos o del elegido, y las personas para poner nombre a cada incidencia |
 | `SHOW_AUDIT_TRAIL` | `ShowAuditTrailCommand` | Pide las entradas de auditoría del periodo |
 
-- **Tablas sin Swing.** Cada resultado se convierte en una `ResultTable`: columnas y filas de textos en español, cada fila con su tono. La conversión vive en `view` y se prueba sin abrir ninguna ventana. `ResultTableView` solo la pinta: ajusta cada columna a su contenido y colorea cada fila con `ToneColors`. Las cinco pestañas usan la misma vista.
+- **Tablas sin Swing.** Cada resultado se convierte en una `ResultTable`: columnas y filas de textos en español, cada fila con su tono. La conversión vive en `view` y se prueba sin abrir ninguna ventana. `ResultTableView` solo la pinta. Las cinco pestañas usan la misma vista, y tanto la tabla como la vista, los campos de fecha y el periodo están en [`presence-desktop`](#piezas-comunes-de-escritorio-presence-desktop) porque el frontend de definición de horarios también los usa.
 - **Una pestaña, una consulta.** `QueryFrame` asocia cada pestaña con su `QueryAction`. Al cambiar de pestaña se ejecuta su consulta, así que lo que se ve está recién pedido, y «Actualizar» recarga las personas antes de repetirla.
 - **Interfaces pequeñas.** Cada comando recibe solo las interfaces que usa: `ShowAuditTrailCommand`, por ejemplo, solo ve un `PeriodSelection`, un `AuditTrailDisplay` y el gateway. La ventana implementa todas las interfaces `Display` y entrega cada pestaña como la interfaz de selección que le corresponde, así que los comandos no saben que existen pestañas.
 - **Estado de la conexión.** Cuando un resultado llega a la pantalla, la ventana se marca como conectada y borra el aviso anterior. Si el backend falla, `ReportingBackendProblems` lo explica igual que en el registro de asistencia.
@@ -899,7 +902,6 @@ flowchart LR
 | `ClockEventsTableTest` | El día, la hora, el tipo y el origen de cada fichaje, y que las correcciones manuales destacan |
 | `IncidentsTableTest` | Que cada incidencia lleva el nombre de su persona, que se conserva el código de una persona desconocida y que una incidencia sin desviación no muestra ninguna |
 | `AuditTrailTableTest` | El instante, la acción traducida, el sujeto y el detalle de cada entrada |
-| `DateRangeTest` | Que el periodo por defecto son los catorce días que terminan en el indicado |
 | `FrontendIndependenceTest` | Que la aplicación no importa clases del backend, de la base de datos, de Javalin, de `java.net.http` ni de Gson, y que `control` y `view` no importan Swing ni AWT |
 
 También se comprobó con el backend real en marcha, dibujando cada pestaña en una imagen: el estado del día de las cinco personas de los datos iniciales, el resumen de dos semanas de la oficinista con sus totales, sus fichajes, las incidencias de todas las personas y la auditoría de la carga inicial. Sin backend, la ventana se marca como desconectada y explica qué hacer. Con `curl` se comprobó además que el backend responde con `SCHEDULE_NOT_ASSIGNED`, `INVALID_DATE_RANGE` y `DATE_OUTSIDE_ASSIGNMENT_PERIOD` al informe de la persona sin horario, a un periodo que termina antes de empezar y a un periodo fuera de la asignación, tres códigos que la ventana traduce al español.
@@ -910,6 +912,94 @@ También se comprobó con el backend real en marcha, dibujando cada pestaña en 
 - Los resultados no se refrescan solos: se piden al abrir una pestaña, al pulsar «Consultar» y al pulsar «Actualizar». Si se cambian los filtros sin pulsar «Consultar», la tabla sigue mostrando la consulta anterior.
 - El detalle de la auditoría se muestra tal como lo registra el backend, en inglés, por ejemplo `CLOCK_IN at 2026-11-23T07:57 from INITIAL_DATA`.
 - Las tablas no se pueden ordenar ni exportar, y los periodos largos se muestran enteros, sin paginar.
+
+## Frontend de definición de horarios: `schedule-admin-app`
+
+Es la aplicación de escritorio de administración: define horarios de los cuatro tipos, los asigna a personas durante un periodo y da de alta a las personas. Solo conoce la interfaz `AdministrationGateway` de `presence-client`.
+
+### Qué permite hacer
+
+La ventana tiene una pestaña por tarea. Cada una tiene arriba un formulario y debajo una tabla con lo que ya hay en el backend.
+
+| Pestaña | Formulario | Tabla |
+|---|---|---|
+| Horarios | Tipo, código y nombre, y los datos propios del tipo: los días de trabajo y los tramos del horario corrido y del partido, el inicio y los días del ciclo de los turnos rotatorios o la lista de guardias | Los horarios definidos con su tipo y un detalle en español, como «De martes a domingo, de 12:00 a 16:00 y de 20:00 a 00:00», «Ciclo de 8 días desde el 09/11/2026: 2 de Mañana (07:00 a 15:00), 2 de Tarde (15:00 a 23:00)…» o «60 guardias del 11/11/2026 al 05/06/2027» |
+| Asignaciones | Persona, horario y periodo, que por defecto empieza hoy y dura un año | Los horarios asignados a la persona elegida, con su periodo y si están en vigor, terminados o pendientes de empezar. Se actualiza al elegir otra persona |
+| Personas | Código, nombre visible y centro de trabajo | Las personas dadas de alta |
+
+Al elegir el tipo de horario, el formulario muestra solo los campos de ese tipo. Cada operación confirma en verde lo que ha hecho, por ejemplo «Se ha definido el horario «Tienda» con el código shop-split.», y actualiza la tabla y las listas de las otras pestañas: un horario recién definido ya se puede asignar, y una persona recién dada de alta ya se puede elegir. Como en los otros frontends, la ventana indica si hay conexión con el backend y explica en español sus rechazos.
+
+### Cómo se escriben los horarios
+
+Los tramos, los ciclos y las guardias se escriben como texto, con una notación sencilla que el formulario recuerda junto a cada campo:
+
+| Campo | Formato | Ejemplo |
+|---|---|---|
+| Tramos | Cada tramo como `HH:mm-HH:mm`, separados por comas. Un tramo que acaba antes de empezar cruza la medianoche, y `24:00` equivale a `00:00` | `10:00-14:00, 17:00-21:00` |
+| Ciclo | Un día por línea y en orden: un turno con su nombre y su tramo, o `Descanso` | `Mañana 07:00-15:00`, `Noche 23:00-07:00`, `Descanso` |
+| Guardias | Una guardia por línea, con su fecha y su tramo. Si empieza y acaba a la misma hora, dura 24 horas | `28/11/2026 08:00-08:00` |
+
+`ScheduleNotation` lee estos textos y `ScheduleDraft` construye con ellos el `Schedule` que se envía al backend. El frontend solo comprueba el formato: si no entiende un tramo, un día del ciclo o una guardia, lo explica sin llamar al backend, por ejemplo «No se entiende el tramo «10-14». Escribe cada tramo como 08:00-15:00 y sepáralos con comas.». Las reglas de cada tipo las aplica el backend, que es quien las conoce, y la ventana traduce sus rechazos: un horario corrido con más o menos de un tramo, un partido con uno solo, ningún día de trabajo marcado, tramos, turnos o guardias que se solapan, un ciclo sin ningún turno, una lista de guardias vacía, un código repetido o una asignación que se solapa con otra de la misma persona.
+
+### Diseño del frontend
+
+Sigue el mismo diseño que los otros dos frontends. Así se ejecuta «Definir horario»:
+
+```mermaid
+flowchart LR
+    TAB[SchedulesTab] -- "Definir horario" --> FRAME[AdministrationFrame]
+    FRAME -- "run(DEFINE_SCHEDULE)" --> DECORATOR[ReportingBackendProblems]
+    DECORATOR -- execute --> COMMAND[DefineScheduleCommand]
+    COMMAND -- scheduleDraft --> FORM[[ScheduleForm]]
+    COMMAND -- "toSchedule()" --> DRAFT[ScheduleDraft]
+    COMMAND -- "defineSchedule y schedules" --> GATEWAY[[AdministrationGateway]]
+    COMMAND -- "showSchedules y showSuccess" --> DISPLAY[[SchedulesDisplay<br/>SuccessDisplay]]
+    TAB -. implementa .-> FORM
+    FRAME -. implementa .-> DISPLAY
+```
+
+| Paquete | Contenido |
+|---|---|
+| `view` | Los formularios que leen los comandos (`EmployeeForm`, `ScheduleForm`, `ScheduleSelection` y `AssignmentForm`), lo que les muestran (`SchedulesDisplay` y `AssignmentsDisplay`), la notación de los horarios (`ScheduleNotation`, `ScheduleDraft` y `UnreadableScheduleException`), las tablas en español (`EmployeesTable`, `SchedulesTable` con el detalle de `ScheduleDetails` y `AssignmentsTable`) y sus textos propios (`AdministrationTexts`) |
+| `control` | Un comando por acción y la enumeración `AdministrationAction` |
+| `swing` | La ventana `AdministrationFrame`, una pestaña por tarea con su formulario y su tabla (`SchedulesTab`, `AssignmentsTab` y `EmployeesTab`, sobre `AdministrationTab`) y la rejilla que alinea las etiquetas de los formularios (`FormGrid`) |
+| raíz | `AdministrationApplication`, que crea la ventana y le conecta los comandos, y `Main`, que la arranca sobre `HttpPresenceGateway` |
+
+| Acción | Comando | Qué hace |
+|---|---|---|
+| `LOAD_SCHEDULES` | `LoadSchedulesCommand` | Carga los horarios en su tabla y en la lista de la pestaña de asignaciones |
+| `DEFINE_SCHEDULE` | `DefineScheduleCommand` | Lee el horario del formulario. Si no lo entiende, lo explica sin llamar al backend; si lo entiende, lo define, recarga los horarios y lo confirma |
+| `SHOW_ASSIGNMENTS` | `ShowAssignmentsCommand` | Muestra las asignaciones de la persona elegida cada vez que cambia la selección |
+| `ASSIGN_SCHEDULE` | `AssignScheduleCommand` | Asigna el horario elegido a la persona elegida durante el periodo, recarga sus asignaciones y lo confirma. Si falta la persona o el horario, lo pide sin llamar al backend |
+| `LOAD_EMPLOYEES` | `LoadEmployeesCommand`, de `presence-desktop` | Carga las personas en su tabla y en la lista de la pestaña de asignaciones |
+| `REGISTER_EMPLOYEE` | `RegisterEmployeeCommand` | Da de alta a la persona del formulario, recarga la lista y lo confirma |
+
+- **El backend decide.** El frontend no repite las reglas de los horarios. Los horarios corridos y partidos se envían con el constructor común de `Schedule`, sin elegir el tipo por el número de tramos, para que sea el backend quien rechace un corrido con dos tramos o un partido con uno.
+- **Un formulario por tipo.** `SchedulesTab` guarda los campos de cada tipo en un `CardLayout` y muestra solo los del tipo elegido. `FormGrid` alinea las etiquetas de todos, así que al cambiar de tipo los campos no se mueven.
+- **La confirmación, lo último.** Cada comando muestra primero los datos recargados, lo que borra el aviso anterior, y después la confirmación. Así lo último que se lee es el resultado de la operación.
+- **Piezas compartidas.** De `presence-desktop` reutiliza la lista genérica `ItemSelector` (para los tipos de horario y los horarios), la de personas, los campos de fecha, la vista de tablas, el decorador de errores y los textos en español.
+
+### Pruebas del frontend
+
+| Prueba | Qué comprueba |
+|---|---|
+| `AdministrationCommandsTest` | Con un gateway falso (`FakeAdministrationGateway`) que anota cada petición y una pantalla que anota lo que se le muestra (`RecordingScreen`): el alta de una persona, la carga y la definición de horarios con su confirmación, que un horario que no se entiende no llega al backend, las asignaciones de la persona elegida, que sin persona elegida no se piden, la asignación con su confirmación y que asignar pide elegir antes la persona y el horario |
+| `ScheduleNotationTest` | Tramos separados por comas y que acaban a medianoche, un texto vacío sin tramos, ciclos con turnos y descansos, guardias, y la explicación de un tramo mal escrito, un turno sin nombre y una fecha imposible |
+| `ScheduleDraftTest` | Que cada tipo de horario se construye con sus propios campos |
+| `ScheduleDetailsTest` | Los días de trabajo como rango, uno a uno o «todos los días», todos los tramos, los días seguidos de un ciclo agrupados y el número y las fechas de las guardias |
+| `SchedulesTableTest`, `EmployeesTableTest` y `AssignmentsTableTest` | Las columnas de cada tabla, el tipo de horario en español y la situación de cada asignación, que está en vigor también el primer y el último día |
+| `AdministrationTextsTest` | Los nombres de los tipos de horario, de los horarios y de los días de la semana |
+| `FrontendIndependenceTest` | Que la aplicación no importa clases del backend, de la base de datos, de Javalin, de `java.net.http` ni de Gson, y que `control` y `view` no importan Swing ni AWT |
+
+También se comprobó con el backend real en marcha, dibujando la ventana en una imagen: se definieron un horario partido, unos turnos rotatorios y unas guardias, se dio de alta a una persona y se le asignó el horario partido, que apareció en vigor. La ventana explicó en español un tramo mal escrito, un horario partido con un solo tramo, un código de horario y otro de persona repetidos y una asignación que se solapa con la anterior. Sin backend, se marca como desconectada. Las ventanas de asistencia y de consulta se volvieron a dibujar tras pasar a `presence-desktop` las piezas que comparten.
+
+### Límites conocidos del frontend
+
+- Las llamadas al backend se hacen en el hilo de Swing, como en los otros frontends.
+- No se pueden modificar ni borrar horarios, personas ni asignaciones, porque el backend no ofrece esas operaciones.
+- Los días del ciclo y las guardias se escriben como texto: no hay un calendario para elegirlos.
+- Los formularios conservan lo escrito después de una operación correcta.
+- No hay identificación ni permisos: cualquiera que abra la aplicación puede definir y asignar horarios.
 
 ## Cómo compilar y ejecutar
 
@@ -988,6 +1078,16 @@ Con el backend en marcha y tras el mismo `.\mvnw.cmd clean install`, desde otro 
 ```
 
 La dirección del backend se configura igual que en el registro de asistencia, con `PRESENCE_BACKEND_URL` o con `-Dpresence.backend-url`. Desde IntelliJ IDEA basta con ejecutar la clase `software.ulpgc.presence.query.Main` del módulo `presence-query-app`.
+
+### Frontend de definición de horarios
+
+Con el backend en marcha y tras el mismo `.\mvnw.cmd clean install`, desde otro terminal:
+
+```powershell
+.\mvnw.cmd -pl schedule-admin-app exec:exec
+```
+
+La dirección del backend se configura igual que en los otros frontends. Desde IntelliJ IDEA basta con ejecutar la clase `software.ulpgc.presence.admin.Main` del módulo `schedule-admin-app`.
 
 ## Plan de desarrollo
 
