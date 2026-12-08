@@ -2,11 +2,14 @@ package software.ulpgc.presence.desktop.swing;
 
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.JComboBox;
+import java.awt.Dimension;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 
 public class ItemSelector<T> extends JComboBox<T> {
+    private static final int WIDTH_WHILE_EMPTY = 240;
+
     private final DefaultComboBoxModel<T> items;
     private final Function<T, String> idOf;
 
@@ -39,5 +42,11 @@ public class ItemSelector<T> extends JComboBox<T> {
                 .findFirst()
                 .or(() -> newItems.stream().findFirst())
                 .ifPresent(items::setSelectedItem);
+    }
+
+    @Override
+    public Dimension getPreferredSize() {
+        Dimension preferred = super.getPreferredSize();
+        return getItemCount() == 0 ? new Dimension(Math.max(preferred.width, WIDTH_WHILE_EMPTY), preferred.height) : preferred;
     }
 }

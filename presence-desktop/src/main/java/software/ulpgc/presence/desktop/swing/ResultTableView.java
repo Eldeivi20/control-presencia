@@ -5,12 +5,15 @@ import software.ulpgc.presence.desktop.view.ResultTable;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.table.TableCellRenderer;
+import javax.swing.table.TableColumn;
 import java.util.List;
 import java.util.stream.IntStream;
 
 public class ResultTableView extends JScrollPane {
     private static final int ROW_PADDING = 8;
     private static final int COLUMN_PADDING = 12;
+    private static final int WIDEST_KEPT_COLUMN = 480;
+    private static final int NARROWEST_LAST_COLUMN = 60;
 
     private final ResultTableModel model;
     private final JTable table;
@@ -32,8 +35,14 @@ public class ResultTableView extends JScrollPane {
     }
 
     private void fitColumnsToContent() {
-        IntStream.range(0, table.getColumnCount())
-                .forEach(column -> table.getColumnModel().getColumn(column).setPreferredWidth(widestCellOf(column) + COLUMN_PADDING));
+        int lastColumn = table.getColumnCount() - 1;
+        IntStream.rangeClosed(0, lastColumn).forEach(column -> {
+            int contentWidth = widestCellOf(column) + COLUMN_PADDING;
+            TableColumn tableColumn = table.getColumnModel().getColumn(column);
+            int keptWidth = column == lastColumn ? NARROWEST_LAST_COLUMN : WIDEST_KEPT_COLUMN;
+            tableColumn.setMinWidth(Math.min(contentWidth, keptWidth));
+            tableColumn.setPreferredWidth(contentWidth);
+        });
     }
 
     private int widestCellOf(int column) {
