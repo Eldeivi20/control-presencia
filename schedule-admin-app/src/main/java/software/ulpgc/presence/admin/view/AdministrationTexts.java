@@ -2,6 +2,8 @@ package software.ulpgc.presence.admin.view;
 
 import software.ulpgc.presence.client.model.Assignment;
 import software.ulpgc.presence.client.model.Employee;
+import software.ulpgc.presence.client.model.Holiday;
+import software.ulpgc.presence.client.model.Justification;
 import software.ulpgc.presence.client.model.Schedule;
 import software.ulpgc.presence.client.model.ScheduleType;
 
@@ -13,6 +15,7 @@ import java.util.Map;
 
 import static software.ulpgc.presence.desktop.view.SpanishTexts.dateOf;
 import static software.ulpgc.presence.desktop.view.SpanishTexts.employeeOf;
+import static software.ulpgc.presence.desktop.view.SpanishTexts.incidentsCoveredBy;
 
 public final class AdministrationTexts {
     public static final String NO_SCHEDULE_SELECTED = "Selecciona primero un horario.";
@@ -50,6 +53,16 @@ public final class AdministrationTexts {
 
     public static String definedScheduleOf(Schedule schedule) {
         return "Se ha definido el horario «" + schedule.name() + "» con el código " + schedule.id() + ".";
+    }
+
+    public static String declaredHolidayOf(Holiday holiday) {
+        return "Se ha declarado festivo el " + dateOf(holiday.date()) + " (" + holiday.name() + ") para "
+                + holiday.localWorkCenter().map(workCenter -> "el centro " + workCenter).orElse("todos los centros") + ".";
+    }
+
+    public static String justifiedIncidentsOf(Justification justification) {
+        return "Se ha registrado la justificación de " + justification.employeeId() + " del " + dateOf(justification.from())
+                + " al " + dateOf(justification.to()) + " (" + incidentsCoveredBy(justification) + ").";
     }
 
     public static String assignedScheduleOf(Assignment assignment) {
