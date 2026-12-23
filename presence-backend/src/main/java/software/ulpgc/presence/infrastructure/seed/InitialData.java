@@ -102,8 +102,8 @@ public record InitialData(List<Employee> employees,
                 List.of(
                         Justification.ofIncidentType(OFFICE_WORKER, DateRange.singleDay(DemoBehaviour.ABSENCE.dateBefore(today)),
                                 IncidentType.ABSENCE, "Cita médica"),
-                        Justification.ofIncidentType(WAITER, DateRange.singleDay(DemoBehaviour.LATE_ARRIVAL.dateBefore(today)),
-                                IncidentType.LATE_ARRIVAL, "Retraso del transporte público")));
+                        Justification.ofEveryIncident(WAITER, DateRange.singleDay(DemoBehaviour.EARLY_DEPARTURE.dateBefore(today)),
+                                "Asuntos propios")));
     }
 
     public Schedule scheduleOf(ScheduleAssignment assignment) {

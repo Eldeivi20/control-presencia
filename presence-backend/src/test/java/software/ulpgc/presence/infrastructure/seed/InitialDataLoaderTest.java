@@ -109,13 +109,24 @@ class InitialDataLoaderTest {
     }
 
     @Test
-    void demoAbsenceOfTheOfficeWorkerAndLateArrivalOfTheWaiterAreJustified() {
+    void demoAbsenceOfTheOfficeWorkerAndEveryIncidentOfTheWaiterOnTheDayOfTheEarlyDepartureAreJustified() {
         system.initialDataLoader().loadIfEmpty();
         assertEquals(List.of(Justification.ofIncidentType(OFFICE_WORKER, DateRange.singleDay(TODAY.minusDays(8)), IncidentType.ABSENCE, "Cita médica")),
                 system.listJustifications().justificationsOf(OFFICE_WORKER));
-        assertEquals(List.of(Justification.ofIncidentType(WAITER, DateRange.singleDay(TODAY.minusDays(2)), IncidentType.LATE_ARRIVAL,
-                        "Retraso del transporte público")),
+        assertEquals(List.of(Justification.ofEveryIncident(WAITER, DateRange.singleDay(TODAY.minusDays(5)), "Asuntos propios")),
                 system.listJustifications().justificationsOf(WAITER));
+    }
+
+    @Test
+    void demoJustificationsCoverIncidentsThatReallyHappened() {
+        system.initialDataLoader().loadIfEmpty();
+        List<Incident> justifiedIncidents = system.queryIncidents().incidentsIn(LAST_TWO_WEEKS, Optional.empty()).stream()
+                .filter(Incident::isJustified)
+                .toList();
+        assertEquals(List.of(
+                new Incident(OFFICE_WORKER, TODAY.minusDays(8), IncidentType.ABSENCE, Duration.ofHours(7)).justifiedBecause("Cita médica"),
+                new Incident(WAITER, TODAY.minusDays(5), IncidentType.EARLY_DEPARTURE, Duration.ofMinutes(45)).justifiedBecause("Asuntos propios")),
+                justifiedIncidents);
     }
 
     @Test
