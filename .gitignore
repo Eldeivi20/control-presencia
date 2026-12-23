@@ -1,7 +1,10 @@
 target/
-out/
-build/
-bin/
+/out/
+/*/out/
+/build/
+/*/build/
+/bin/
+/*/bin/
 *.class
 *.jar
 *.war
@@ -17,7 +20,8 @@ hs_err_pid*
 *.ipr
 *.iws
 
-data/
+/data/
+/*/data/
 *.db
 *.db-journal
 
