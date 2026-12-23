@@ -2,6 +2,7 @@ package software.ulpgc.presence.application.service;
 
 import software.ulpgc.presence.domain.model.attendance.AttendanceTimeline;
 import software.ulpgc.presence.domain.model.attendance.DailyAttendance;
+import software.ulpgc.presence.domain.model.attendance.IncidentJustifications;
 import software.ulpgc.presence.domain.model.employee.Employee;
 import software.ulpgc.presence.domain.model.schedule.SchedulePlan;
 import software.ulpgc.presence.domain.model.time.DateRange;
@@ -20,7 +21,7 @@ public record PersonnelFile(Employee employee, AttendanceTimeline timeline, Sche
     }
 
     public List<DailyAttendance> attendanceIn(DateRange period, PresenceEvaluator evaluator, LocalDateTime now) {
-        return evaluator.evaluatePeriod(timeline, plan, period, now);
+        return evaluator.evaluatePeriod(timeline, plan, IncidentJustifications.none(), period, now);
     }
 
     public List<DailyAttendance> scheduledAttendanceIn(DateRange period, PresenceEvaluator evaluator, LocalDateTime now) {

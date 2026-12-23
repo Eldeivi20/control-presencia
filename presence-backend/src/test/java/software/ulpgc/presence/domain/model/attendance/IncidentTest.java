@@ -6,9 +6,12 @@ import software.ulpgc.presence.domain.model.employee.EmployeeId;
 
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class IncidentTest {
     private static final EmployeeId WAITER = new EmployeeId("EMP-002");
@@ -23,6 +26,16 @@ class IncidentTest {
     @Test
     void absenceHasNoDeviation() {
         assertEquals(Duration.ZERO, Incident.withoutDeviation(WAITER, MONDAY, IncidentType.ABSENCE).deviation());
+    }
+
+    @Test
+    void justifiedIncidentKeepsItsTypeAndDeviation() {
+        Incident lateArrival = new Incident(WAITER, MONDAY, IncidentType.LATE_ARRIVAL, Duration.ofMinutes(12));
+        Incident justified = lateArrival.justifiedBecause("  Medical appointment ");
+        assertFalse(lateArrival.isJustified());
+        assertTrue(justified.isJustified());
+        assertEquals(Optional.of("Medical appointment"), justified.justification());
+        assertEquals(lateArrival.deviation(), justified.deviation());
     }
 
     @Test

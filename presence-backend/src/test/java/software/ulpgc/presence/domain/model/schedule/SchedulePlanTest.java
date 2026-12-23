@@ -4,11 +4,14 @@ import org.junit.jupiter.api.Test;
 import software.ulpgc.presence.domain.exceptions.DateOutsideAssignmentPeriodException;
 import software.ulpgc.presence.domain.exceptions.OverlappingAssignmentException;
 import software.ulpgc.presence.domain.exceptions.ScheduleNotAssignedException;
+import software.ulpgc.presence.domain.model.calendar.Holiday;
+import software.ulpgc.presence.domain.model.calendar.HolidayCalendar;
 import software.ulpgc.presence.domain.model.employee.EmployeeId;
 import software.ulpgc.presence.domain.model.time.DateRange;
 
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -60,6 +63,30 @@ class SchedulePlanTest {
         SchedulePlan plan = officeFirstHalfThenHospital();
         assertFalse(plan.covers(FIRST_OF_DECEMBER));
         assertTrue(plan.on(FIRST_OF_DECEMBER).isRestDay());
+    }
+
+    @Test
+    void officeRestsOnTheHolidaysOfItsWorkCenter() {
+        HolidayCalendar holidays = new HolidayCalendar(List.of(Holiday.forWorkCenter(november(10), "Local holiday", "Head office")));
+        ExpectedWorkday holiday = officeFirstHalfThenHospital().observing(holidays, "Head office").on(november(10));
+        assertTrue(holiday.isHoliday());
+        assertEquals(Duration.ZERO, holiday.expectedDuration());
+    }
+
+    @Test
+    void holidaysOfOtherWorkCentersDoNotApply() {
+        HolidayCalendar holidays = new HolidayCalendar(List.of(Holiday.forWorkCenter(november(10), "Local holiday", "Restaurant")));
+        ExpectedWorkday workday = officeFirstHalfThenHospital().observing(holidays, "Head office").on(november(10));
+        assertFalse(workday.isHoliday());
+        assertEquals(Duration.ofHours(7), workday.expectedDuration());
+    }
+
+    @Test
+    void rotatingShiftsKeepWorkingOnHolidays() {
+        HolidayCalendar holidays = new HolidayCalendar(List.of(Holiday.forEveryWorkCenter(november(18), "Regional holiday")));
+        ExpectedWorkday shift = officeFirstHalfThenHospital().observing(holidays, "Hospital ward").on(november(18));
+        assertFalse(shift.isHoliday());
+        assertEquals(Duration.ofHours(8), shift.expectedDuration());
     }
 
     @Test

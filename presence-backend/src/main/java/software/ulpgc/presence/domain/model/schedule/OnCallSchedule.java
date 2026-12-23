@@ -28,6 +28,11 @@ public record OnCallSchedule(ScheduleId id, String name, List<Guard> guards) imp
                 .toList());
     }
 
+    @Override
+    public boolean restsOnHolidays() {
+        return false;
+    }
+
     private static List<Guard> inChronologicalOrder(List<Guard> guards) {
         return guards.stream()
                 .sorted(Comparator.comparing(guard -> guard.interval().start()))

@@ -36,6 +36,11 @@ public record RotatingShiftSchedule(ScheduleId id, String name, LocalDate cycleS
         return rotationDayOn(date).expectedWorkdayOn(date);
     }
 
+    @Override
+    public boolean restsOnHolidays() {
+        return false;
+    }
+
     private static List<TimeInterval> intervalsOfOneCycleAndTheNextDay(LocalDate cycleStart, List<RotationDay> cycle) {
         return IntStream.rangeClosed(0, cycle.size())
                 .mapToObj(offset -> cycle.get(offset % cycle.size()).expectedWorkdayOn(cycleStart.plusDays(offset)))
