@@ -116,6 +116,7 @@ public record PresenceUseCases(
                 new QueryIncidentsService(personnelFiles, evaluator, timeProvider),
                 new QueryDailyOverviewService(personnelFiles, evaluator, timeProvider),
                 new QueryAuditTrailService(auditTrail),
-                new InitialDataLoader(listEmployees, registerEmployee, defineSchedule, assignSchedule, registerClockEvent, timeProvider));
+                new InitialDataLoader(listEmployees, registerEmployee, defineSchedule, assignSchedule, declareHoliday, registerClockEvent,
+                        justifyIncidents, timeProvider));
     }
 }

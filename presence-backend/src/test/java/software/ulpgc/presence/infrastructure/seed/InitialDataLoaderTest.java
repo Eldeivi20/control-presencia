@@ -6,9 +6,13 @@ import org.junit.jupiter.api.io.TempDir;
 import software.ulpgc.presence.application.audit.AuditAction;
 import software.ulpgc.presence.domain.model.attendance.ClockEvent;
 import software.ulpgc.presence.domain.model.attendance.ClockEventOrigin;
+import software.ulpgc.presence.domain.model.attendance.DailyAttendance;
+import software.ulpgc.presence.domain.model.attendance.DailyStatus;
 import software.ulpgc.presence.domain.model.attendance.Incident;
 import software.ulpgc.presence.domain.model.attendance.IncidentType;
+import software.ulpgc.presence.domain.model.attendance.Justification;
 import software.ulpgc.presence.domain.model.attendance.PunctualityTolerance;
+import software.ulpgc.presence.domain.model.calendar.Holiday;
 import software.ulpgc.presence.domain.model.time.DateRange;
 import software.ulpgc.presence.infrastructure.wiring.PresenceUseCases;
 
@@ -70,7 +74,7 @@ class InitialDataLoaderTest {
                 .filter(incident -> incident.employeeId().equals(OFFICE_WORKER))
                 .toList();
         assertEquals(List.of(
-                new Incident(OFFICE_WORKER, TODAY.minusDays(8), IncidentType.ABSENCE, Duration.ofHours(7)),
+                new Incident(OFFICE_WORKER, TODAY.minusDays(8), IncidentType.ABSENCE, Duration.ofHours(7)).justifiedBecause("Cita médica"),
                 new Incident(OFFICE_WORKER, TODAY.minusDays(5), IncidentType.EARLY_DEPARTURE, Duration.ofMinutes(45)),
                 new Incident(OFFICE_WORKER, TODAY.minusDays(2), IncidentType.LATE_ARRIVAL, Duration.ofMinutes(18))), officeIncidents);
     }
@@ -92,6 +96,40 @@ class InitialDataLoaderTest {
         DateRange assignedPeriod = new DateRange(TODAY.minusDays(28), TODAY.plusDays(180));
         Stream.of(OFFICE_WORKER, WAITER, NURSE, DOCTOR).forEach(employee ->
                 assertDoesNotThrow(() -> system.queryAttendance().attendanceOf(employee, assignedPeriod)));
+    }
+
+    @Test
+    void holidaysOfThisYearAndTheNextAreDeclaredForEveryWorkCenterOrForTheHeadOffice() {
+        system.initialDataLoader().loadIfEmpty();
+        List<Holiday> holidays = system.listHolidays().listHolidays();
+        assertEquals(22, holidays.size());
+        assertTrue(holidays.contains(Holiday.forEveryWorkCenter(LocalDate.of(2026, 12, 25), "Natividad del Señor")));
+        assertTrue(holidays.contains(Holiday.forEveryWorkCenter(LocalDate.of(2027, 5, 30), "Día de Canarias")));
+        assertTrue(holidays.contains(Holiday.forWorkCenter(LocalDate.of(2027, 6, 24), "Fiesta local", "Oficina central")));
+    }
+
+    @Test
+    void demoAbsenceOfTheOfficeWorkerAndLateArrivalOfTheWaiterAreJustified() {
+        system.initialDataLoader().loadIfEmpty();
+        assertEquals(List.of(Justification.ofIncidentType(OFFICE_WORKER, DateRange.singleDay(TODAY.minusDays(8)), IncidentType.ABSENCE, "Cita médica")),
+                system.listJustifications().justificationsOf(OFFICE_WORKER));
+        assertEquals(List.of(Justification.ofIncidentType(WAITER, DateRange.singleDay(TODAY.minusDays(2)), IncidentType.LATE_ARRIVAL,
+                        "Retraso del transporte público")),
+                system.listJustifications().justificationsOf(WAITER));
+    }
+
+    @Test
+    void demoClockingsLeaveTheHolidaysOfWeeklySchedulesUntouched() {
+        LocalDate immaculateConception = LocalDate.of(2026, 12, 8);
+        PresenceUseCases startedTheDayAfter = PresenceUseCases.wiredOverSqlite(
+                temporaryFolder.resolve("december.db"), () -> LocalDateTime.of(2026, 12, 9, 10, 0), PunctualityTolerance.ofMinutes(5));
+        startedTheDayAfter.initialDataLoader().loadIfEmpty();
+        assertEquals(List.of(), startedTheDayAfter.queryClockEvents().clockEventsOf(OFFICE_WORKER, DateRange.singleDay(immaculateConception)));
+        List<Optional<DailyStatus>> officeWorkerAndWaiter = startedTheDayAfter.queryDailyOverview().overviewOn(immaculateConception).stream()
+                .limit(2)
+                .map(entry -> entry.attendance().map(DailyAttendance::status))
+                .toList();
+        assertEquals(List.of(Optional.of(DailyStatus.HOLIDAY), Optional.of(DailyStatus.HOLIDAY)), officeWorkerAndWaiter);
     }
 
     @Test
