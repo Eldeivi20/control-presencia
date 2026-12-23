@@ -4,11 +4,14 @@ import software.ulpgc.presence.client.BackendRejectedRequestException;
 import software.ulpgc.presence.client.model.ClockEvent;
 import software.ulpgc.presence.client.model.ClockEventOrigin;
 import software.ulpgc.presence.client.model.ClockEventType;
+import software.ulpgc.presence.client.model.DailyAttendance;
 import software.ulpgc.presence.client.model.DailyStatus;
 import software.ulpgc.presence.client.model.Employee;
+import software.ulpgc.presence.client.model.Holiday;
 import software.ulpgc.presence.client.model.Incident;
 import software.ulpgc.presence.client.model.IncidentType;
 import software.ulpgc.presence.client.model.Interval;
+import software.ulpgc.presence.client.model.Justification;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -25,6 +28,8 @@ import static java.util.Map.entry;
 public final class SpanishTexts {
     public static final String NO_EMPLOYEE_SELECTED = "Selecciona primero una persona.";
     public static final String UNAVAILABLE_BACKEND = "No se puede conectar con el backend. Comprueba que está arrancado y pulsa Actualizar.";
+    public static final String EVERY_WORK_CENTER = "Todos los centros";
+    public static final String EVERY_INCIDENT = "Todas las incidencias";
 
     private static final Locale SPANISH = Locale.of("es", "ES");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
@@ -35,10 +40,12 @@ public final class SpanishTexts {
 
     private static final Map<DailyStatus, String> STATUSES = new EnumMap<>(Map.of(
             DailyStatus.REST_DAY, "Día de descanso",
+            DailyStatus.HOLIDAY, "Festivo",
             DailyStatus.NOT_STARTED, "Jornada sin empezar",
             DailyStatus.PRESENT, "Presente",
             DailyStatus.PENDING_CLOCK_OUT, "Salida pendiente",
             DailyStatus.ABSENT, "Ausente",
+            DailyStatus.JUSTIFIED, "Jornada justificada",
             DailyStatus.COMPLIANT, "Jornada conforme",
             DailyStatus.WITH_INCIDENTS, "Con incidencias"));
 
@@ -63,7 +70,9 @@ public final class SpanishTexts {
             "EMPLOYEE_REGISTERED", "Alta de persona",
             "SCHEDULE_DEFINED", "Horario definido",
             "SCHEDULE_ASSIGNED", "Horario asignado",
-            "CLOCK_EVENT_REGISTERED", "Fichaje registrado");
+            "CLOCK_EVENT_REGISTERED", "Fichaje registrado",
+            "HOLIDAY_DECLARED", "Festivo declarado",
+            "INCIDENTS_JUSTIFIED", "Incidencias justificadas");
 
     private static final Map<String, String> PROBLEMS_BY_ERROR_CODE = Map.ofEntries(
             entry("DUPLICATE_CLOCK_IN", "Ya hay una entrada abierta: ficha antes la salida."),
@@ -77,6 +86,9 @@ public final class SpanishTexts {
             entry("SCHEDULE_NOT_FOUND", "El horario seleccionado no existe en el backend."),
             entry("SCHEDULE_ALREADY_EXISTS", "Ya hay un horario definido con ese código."),
             entry("OVERLAPPING_ASSIGNMENT", "Esta persona ya tiene un horario asignado durante parte de ese periodo."),
+            entry("HOLIDAY_ALREADY_DECLARED", "Ya hay un festivo declarado ese día para ese centro de trabajo."),
+            entry("WORK_CENTER_NOT_FOUND", "No trabaja nadie en ese centro de trabajo."),
+            entry("OVERLAPPING_JUSTIFICATION", "Esas incidencias ya están justificadas durante parte de ese periodo."),
             entry("NO_WORKING_DAYS", "Marca al menos un día de trabajo."),
             entry("CONTINUOUS_SCHEDULE_NEEDS_ONE_SLOT", "Un horario corrido necesita exactamente un tramo al día."),
             entry("SPLIT_SCHEDULE_NEEDS_TWO_SLOTS", "Un horario partido necesita al menos dos tramos al día."),
@@ -96,6 +108,14 @@ public final class SpanishTexts {
         return STATUSES.get(status);
     }
 
+    public static String statusOf(DailyAttendance day) {
+        return day.holidayName().map(holiday -> statusOnHolidayOf(day.status()) + " (" + holiday + ")").orElse(statusOf(day.status()));
+    }
+
+    private static String statusOnHolidayOf(DailyStatus status) {
+        return status == DailyStatus.HOLIDAY ? statusOf(status) : statusOf(status) + " en festivo";
+    }
+
     public static String clockTypeOf(ClockEventType type) {
         return CLOCK_EVENTS.get(type);
     }
@@ -110,7 +130,16 @@ public final class SpanishTexts {
 
     public static String incidentOf(Incident incident) {
         String label = incidentTypeOf(incident.type());
-        return incident.deviationMinutes() > 0 ? label + " de " + durationOf(incident.deviationMinutes()) : label;
+        String described = incident.deviationMinutes() > 0 ? label + " de " + durationOf(incident.deviationMinutes()) : label;
+        return incident.justificationReason().map(reason -> described + " (justificada: " + reason + ")").orElse(described);
+    }
+
+    public static String workCenterOf(Holiday holiday) {
+        return holiday.localWorkCenter().orElse(EVERY_WORK_CENTER);
+    }
+
+    public static String incidentsCoveredBy(Justification justification) {
+        return justification.coveredIncidentType().map(SpanishTexts::incidentTypeOf).orElse(EVERY_INCIDENT);
     }
 
     public static String auditActionOf(String action) {

@@ -4,11 +4,14 @@ import org.junit.jupiter.api.Test;
 import software.ulpgc.presence.client.BackendRejectedRequestException;
 import software.ulpgc.presence.client.model.ClockEventOrigin;
 import software.ulpgc.presence.client.model.ClockEventType;
+import software.ulpgc.presence.client.model.DailyAttendance;
 import software.ulpgc.presence.client.model.DailyStatus;
 import software.ulpgc.presence.client.model.Employee;
+import software.ulpgc.presence.client.model.Holiday;
 import software.ulpgc.presence.client.model.Incident;
 import software.ulpgc.presence.client.model.IncidentType;
 import software.ulpgc.presence.client.model.Interval;
+import software.ulpgc.presence.client.model.Justification;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -22,6 +25,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 class SpanishTextsTest {
     private static final LocalDate WEDNESDAY = LocalDate.of(2026, 11, 25);
+
+    private static DailyAttendance dayWith(DailyStatus status, String holiday) {
+        return new DailyAttendance("EMP-001", WEDNESDAY, status, holiday, List.of(), List.of(), null, 0, 0, 0, List.of());
+    }
 
     @Test
     void everyDailyStatusHasASpanishLabel() {
@@ -54,9 +61,33 @@ class SpanishTextsTest {
     }
 
     @Test
+    void justifiedIncidentsIncludeTheirReason() {
+        assertEquals("Ausencia de 7 h 00 min (justificada: Cita médica)",
+                SpanishTexts.incidentOf(new Incident("EMP-001", WEDNESDAY, IncidentType.ABSENCE, 420).justifiedBecause("Cita médica")));
+    }
+
+    @Test
+    void holidaysAreNamedNextToTheStatusOfTheDay() {
+        assertEquals("Festivo (Día de Canarias)", SpanishTexts.statusOf(dayWith(DailyStatus.HOLIDAY, "Día de Canarias")));
+        assertEquals("Con incidencias en festivo (Día de Canarias)", SpanishTexts.statusOf(dayWith(DailyStatus.WITH_INCIDENTS, "Día de Canarias")));
+        assertEquals("Jornada justificada", SpanishTexts.statusOf(dayWith(DailyStatus.JUSTIFIED, null)));
+    }
+
+    @Test
+    void holidaysOfEveryWorkCenterAndJustificationsOfEveryIncidentSayIt() {
+        assertEquals("Todos los centros", SpanishTexts.workCenterOf(Holiday.forEveryWorkCenter(WEDNESDAY, "Fiesta")));
+        assertEquals("Restaurante", SpanishTexts.workCenterOf(Holiday.forWorkCenter(WEDNESDAY, "Fiesta", "Restaurante")));
+        assertEquals("Todas las incidencias", SpanishTexts.incidentsCoveredBy(Justification.ofEveryIncident("EMP-001", WEDNESDAY, WEDNESDAY, "Huelga")));
+        assertEquals("Retraso", SpanishTexts.incidentsCoveredBy(
+                Justification.ofIncidentType("EMP-001", WEDNESDAY, WEDNESDAY, IncidentType.LATE_ARRIVAL, "Tráfico")));
+    }
+
+    @Test
     void auditActionsAreTranslatedAndUnknownOnesAreKeptAsTheyCame() {
         assertEquals("Fichaje registrado", SpanishTexts.auditActionOf("CLOCK_EVENT_REGISTERED"));
-        assertEquals("HOLIDAY_DECLARED", SpanishTexts.auditActionOf("HOLIDAY_DECLARED"));
+        assertEquals("Festivo declarado", SpanishTexts.auditActionOf("HOLIDAY_DECLARED"));
+        assertEquals("Incidencias justificadas", SpanishTexts.auditActionOf("INCIDENTS_JUSTIFIED"));
+        assertEquals("BADGE_PRINTED", SpanishTexts.auditActionOf("BADGE_PRINTED"));
     }
 
     @Test
@@ -103,7 +134,8 @@ class SpanishTextsTest {
     void scheduleRulesBrokenInTheBackendAreExplainedInSpanish() {
         Stream.of("EMPLOYEE_ALREADY_EXISTS", "SCHEDULE_NOT_FOUND", "SCHEDULE_ALREADY_EXISTS", "OVERLAPPING_ASSIGNMENT",
                         "NO_WORKING_DAYS", "CONTINUOUS_SCHEDULE_NEEDS_ONE_SLOT", "SPLIT_SCHEDULE_NEEDS_TWO_SLOTS", "OVERLAPPING_TIME_SLOTS",
-                        "ROTATION_WITHOUT_SHIFTS", "OVERLAPPING_SHIFTS", "ON_CALL_SCHEDULE_WITHOUT_GUARDS", "OVERLAPPING_GUARDS")
+                        "ROTATION_WITHOUT_SHIFTS", "OVERLAPPING_SHIFTS", "ON_CALL_SCHEDULE_WITHOUT_GUARDS", "OVERLAPPING_GUARDS",
+                        "HOLIDAY_ALREADY_DECLARED", "WORK_CENTER_NOT_FOUND", "OVERLAPPING_JUSTIFICATION")
                 .map(errorCode -> SpanishTexts.problemOf(new BackendRejectedRequestException(422, errorCode, "Rule broken")))
                 .forEach(problem -> assertFalse(problem.contains("Rule broken"), problem));
         assertEquals("Un horario partido necesita al menos dos tramos al día.", SpanishTexts.problemOf(new BackendRejectedRequestException(

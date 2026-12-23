@@ -9,6 +9,9 @@ import software.ulpgc.presence.client.BackendRejectedRequestException;
 import software.ulpgc.presence.client.model.Assignment;
 import software.ulpgc.presence.client.model.Employee;
 import software.ulpgc.presence.client.model.Guard;
+import software.ulpgc.presence.client.model.Holiday;
+import software.ulpgc.presence.client.model.IncidentType;
+import software.ulpgc.presence.client.model.Justification;
 import software.ulpgc.presence.client.model.RotationDay;
 import software.ulpgc.presence.client.model.Schedule;
 import software.ulpgc.presence.client.model.ScheduleType;
@@ -35,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AdministrationGatewayContractTest {
     private static final LocalDate FIRST_OF_DECEMBER = LocalDate.of(2026, 12, 1);
     private static final LocalDate LAST_OF_DECEMBER = LocalDate.of(2026, 12, 31);
+    private static final LocalDate TUESDAY_17 = LocalDate.of(2026, 11, 17);
 
     @TempDir
     Path temporaryFolder;
@@ -108,5 +112,50 @@ class AdministrationGatewayContractTest {
                 () -> administration.assignSchedule("EMP-001", "restaurant-split", FIRST_OF_DECEMBER, LAST_OF_DECEMBER));
         assertEquals(409, rejection.status());
         assertEquals("OVERLAPPING_ASSIGNMENT", rejection.errorCode());
+    }
+
+    @Test
+    void holidaysOfEveryWorkCenterAndOfASingleOneComeBackUnchanged() {
+        Holiday christmasEve = Holiday.forEveryWorkCenter(LocalDate.of(2026, 12, 24), "Nochebuena");
+        Holiday restaurantClosure = Holiday.forWorkCenter(LocalDate.of(2026, 12, 7), "Cierre por reformas", "Restaurante");
+        assertEquals(christmasEve, administration.declareHoliday(christmasEve));
+        assertEquals(restaurantClosure, administration.declareHoliday(restaurantClosure));
+        assertTrue(administration.holidays().containsAll(List.of(christmasEve, restaurantClosure)));
+    }
+
+    @Test
+    void holidaysOfTheInitialDataIncludeTheNationalAndTheLocalOnes() {
+        List<Holiday> holidays = administration.holidays();
+        assertTrue(holidays.contains(Holiday.forEveryWorkCenter(LocalDate.of(2026, 12, 25), "Natividad del Señor")));
+        assertTrue(holidays.contains(Holiday.forWorkCenter(LocalDate.of(2027, 6, 24), "Fiesta local", "Oficina central")));
+    }
+
+    @Test
+    void holidayOnTheDayOfAnotherOneIsRejected() {
+        BackendRejectedRequestException rejection = assertThrows(BackendRejectedRequestException.class,
+                () -> administration.declareHoliday(Holiday.forWorkCenter(LocalDate.of(2026, 12, 25), "Navidad", "Restaurante")));
+        assertEquals(409, rejection.status());
+        assertEquals("HOLIDAY_ALREADY_DECLARED", rejection.errorCode());
+    }
+
+    @Test
+    void justificationOfEveryIncidentComesBackUnchangedAndIsListed() {
+        Justification sickLeave = Justification.ofEveryIncident("EMP-002", TUESDAY_17.minusDays(1), TUESDAY_17, "Baja médica");
+        assertEquals(sickLeave, administration.justifyIncidents(sickLeave));
+        assertTrue(administration.justificationsOf("EMP-002").contains(sickLeave));
+    }
+
+    @Test
+    void justificationOfTheInitialDataIsListedWithItsIncidentType() {
+        assertEquals(List.of(Justification.ofIncidentType("EMP-001", TUESDAY_17, TUESDAY_17, IncidentType.ABSENCE, "Cita médica")),
+                administration.justificationsOf("EMP-001"));
+    }
+
+    @Test
+    void incidentsThatAreAlreadyJustifiedAreRejected() {
+        BackendRejectedRequestException rejection = assertThrows(BackendRejectedRequestException.class,
+                () -> administration.justifyIncidents(Justification.ofEveryIncident("EMP-001", TUESDAY_17, TUESDAY_17, "Asuntos propios")));
+        assertEquals(409, rejection.status());
+        assertEquals("OVERLAPPING_JUSTIFICATION", rejection.errorCode());
     }
 }

@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static software.ulpgc.presence.query.view.Workdays.OFFICE_WORKER;
 import static software.ulpgc.presence.query.view.Workdays.UNASSIGNED_WORKER;
 import static software.ulpgc.presence.query.view.Workdays.WEDNESDAY;
+import static software.ulpgc.presence.query.view.Workdays.holiday;
 import static software.ulpgc.presence.query.view.Workdays.lateArrival;
 import static software.ulpgc.presence.query.view.Workdays.slot;
 import static software.ulpgc.presence.query.view.Workdays.stillInsideSince;
@@ -33,6 +34,13 @@ class DailyOverviewTableTest {
         ResultRow row = DailyOverviewTable.of(List.of(new EmployeeDailyAttendance(UNASSIGNED_WORKER, false, null))).rows().getFirst();
         assertEquals(List.of("EMP-005 · Persona sin horario asignado", "Oficina central", "Sin horario asignado", "—", "—", "—", "—", "—"),
                 row.cells());
+        assertEquals(Tone.NEUTRAL, row.tone());
+    }
+
+    @Test
+    void holidayIsShownWithItsName() {
+        ResultRow row = DailyOverviewTable.of(List.of(new EmployeeDailyAttendance(OFFICE_WORKER, true, holiday("Día de Canarias")))).rows().getFirst();
+        assertEquals("Festivo (Día de Canarias)", row.cells().get(2));
         assertEquals(Tone.NEUTRAL, row.tone());
     }
 

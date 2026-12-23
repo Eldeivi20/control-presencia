@@ -38,6 +38,14 @@ class AttendanceReportSummaryTest {
     }
 
     @Test
+    void justifiedIncidentsAreCountedApart() {
+        AttendanceReport justifiedLateArrival = new AttendanceReport(OFFICE_WORKER, WEDNESDAY, WEDNESDAY, 420, 404, -16, List.of(lateArrival()),
+                List.of(LATE_ARRIVAL.justifiedBecause("Tráfico"), LATE_ARRIVAL));
+        assertEquals("Previsto: 7 h 00 min   ·   Trabajado: 6 h 44 min   ·   Desviación: -16 min   ·   2 incidencias (1 justificada)",
+                AttendanceReportSummary.of(justifiedLateArrival).totals());
+    }
+
+    @Test
     void periodWithoutIncidentsSaysSo() {
         AttendanceReport quietDay = new AttendanceReport(OFFICE_WORKER, WEDNESDAY, WEDNESDAY, 420, 425, 5, List.of(), List.of());
         assertEquals("Previsto: 7 h 00 min   ·   Trabajado: 7 h 05 min   ·   Desviación: +5 min   ·   Sin incidencias",

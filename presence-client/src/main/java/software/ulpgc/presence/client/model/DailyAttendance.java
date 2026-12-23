@@ -8,6 +8,7 @@ import java.util.Optional;
 public record DailyAttendance(String employeeId,
                               LocalDate date,
                               DailyStatus status,
+                              String holiday,
                               List<Interval> expected,
                               List<Interval> worked,
                               LocalDateTime clockedInSince,
@@ -18,5 +19,9 @@ public record DailyAttendance(String employeeId,
 
     public Optional<LocalDateTime> openClockIn() {
         return Optional.ofNullable(clockedInSince);
+    }
+
+    public Optional<String> holidayName() {
+        return Optional.ofNullable(holiday);
     }
 }

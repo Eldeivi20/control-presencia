@@ -9,6 +9,7 @@ import software.ulpgc.presence.client.QueryGateway;
 import software.ulpgc.presence.client.model.AttendanceReport;
 import software.ulpgc.presence.client.model.ClockEvent;
 import software.ulpgc.presence.client.model.ClockEventOrigin;
+import software.ulpgc.presence.client.model.DailyAttendance;
 import software.ulpgc.presence.client.model.DailyStatus;
 import software.ulpgc.presence.client.model.EmployeeDailyAttendance;
 import software.ulpgc.presence.client.model.Incident;
@@ -55,7 +56,7 @@ class QueryGatewayContractTest {
         assertEquals(4200, report.expectedMinutes());
         assertEquals(3757, report.workedMinutes());
         assertEquals(-443, report.deviationMinutes());
-        assertEquals(DailyStatus.ABSENT, report.days().get(6).status());
+        assertEquals(DailyStatus.JUSTIFIED, report.days().get(6).status());
         assertEquals(List.of(ABSENCE, EARLY_DEPARTURE, LATE_ARRIVAL), report.incidents().stream().map(Incident::type).toList());
     }
 
@@ -71,6 +72,22 @@ class QueryGatewayContractTest {
         List<Incident> lateArrivals = queries.incidentsIn(TWO_WEEKS_AGO, YESTERDAY, Optional.of(LATE_ARRIVAL));
         assertTrue(lateArrivals.stream().allMatch(incident -> incident.type() == LATE_ARRIVAL));
         assertTrue(lateArrivals.contains(new Incident("EMP-001", WEDNESDAY.minusDays(2), LATE_ARRIVAL, 18)));
+    }
+
+    @Test
+    void justifiedIncidentCarriesTheReasonOfItsJustification() {
+        LocalDate eightDaysAgo = WEDNESDAY.minusDays(8);
+        List<Incident> absences = queries.incidentsIn(eightDaysAgo, eightDaysAgo, Optional.of(ABSENCE));
+        assertTrue(absences.contains(new Incident("EMP-001", eightDaysAgo, ABSENCE, 420).justifiedBecause("Cita médica")));
+    }
+
+    @Test
+    void holidayOfTheAttendanceReportCarriesItsName() {
+        LocalDate immaculateConception = LocalDate.of(2026, 12, 8);
+        DailyAttendance holiday = queries.attendanceOf("EMP-001", immaculateConception, immaculateConception).days().getFirst();
+        assertEquals(DailyStatus.HOLIDAY, holiday.status());
+        assertEquals(Optional.of("Inmaculada Concepción"), holiday.holidayName());
+        assertEquals(0, holiday.expectedMinutes());
     }
 
     @Test
