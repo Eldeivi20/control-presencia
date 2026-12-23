@@ -8,4 +8,6 @@ public sealed interface Schedule permits ContinuousSchedule, SplitSchedule, Rota
     String name();
 
     ExpectedWorkday expectedWorkdayOn(LocalDate date);
+
+    boolean restsOnHolidays();
 }

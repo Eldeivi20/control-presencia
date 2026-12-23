@@ -40,6 +40,13 @@ class ScheduleTypesTest {
     }
 
     @Test
+    void officeAndRestaurantRestOnHolidaysWhileShiftsAndGuardsKeepTheServiceRunning() {
+        assertEquals(List.of(true, true, false, false), officeRestaurantHospitalAndGuards.stream()
+                .map(Schedule::restsOnHolidays)
+                .toList());
+    }
+
+    @Test
     void everyExpectedIntervalStartsOnTheDateItBelongsTo() {
         boolean everyIntervalStartsOnItsWorkday = officeRestaurantHospitalAndGuards.stream()
                 .flatMap(schedule -> NOVEMBER.days().map(schedule::expectedWorkdayOn))

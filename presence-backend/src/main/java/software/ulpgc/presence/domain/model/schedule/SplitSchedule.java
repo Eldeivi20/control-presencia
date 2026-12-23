@@ -31,4 +31,9 @@ public record SplitSchedule(ScheduleId id, String name, WeeklyTimetable timetabl
     public ExpectedWorkday expectedWorkdayOn(LocalDate date) {
         return timetable.expectedWorkdayOn(date);
     }
+
+    @Override
+    public boolean restsOnHolidays() {
+        return true;
+    }
 }

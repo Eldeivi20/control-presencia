@@ -3,6 +3,7 @@ package software.ulpgc.presence.domain.service;
 import software.ulpgc.presence.domain.model.attendance.DailyAttendance;
 import software.ulpgc.presence.domain.model.attendance.DailyStatus;
 import software.ulpgc.presence.domain.model.attendance.Incident;
+import software.ulpgc.presence.domain.model.attendance.IncidentJustifications;
 import software.ulpgc.presence.domain.model.attendance.IncidentType;
 import software.ulpgc.presence.domain.model.attendance.PunctualityTolerance;
 import software.ulpgc.presence.domain.model.attendance.WorkdayRecord;
@@ -18,15 +19,19 @@ import static software.ulpgc.presence.domain.model.RequiredValues.requirePresent
 
 public class WorkdayEvaluator {
     private final PunctualityTolerance tolerance;
+    private final IncidentJustifications justifications;
     private final LocalDateTime now;
 
-    public WorkdayEvaluator(PunctualityTolerance tolerance, LocalDateTime now) {
+    public WorkdayEvaluator(PunctualityTolerance tolerance, IncidentJustifications justifications, LocalDateTime now) {
         this.tolerance = requirePresent(tolerance, "punctuality tolerance");
+        this.justifications = requirePresent(justifications, "incident justifications");
         this.now = requirePresent(now, "evaluation instant");
     }
 
     public DailyAttendance evaluate(WorkdayRecord workday) {
-        List<Incident> incidents = incidentsOf(workday);
+        List<Incident> incidents = incidentsOf(workday).stream()
+                .map(justifications::applyTo)
+                .toList();
         return new DailyAttendance(workday, statusOf(workday, incidents), incidents);
     }
 
@@ -41,9 +46,14 @@ public class WorkdayEvaluator {
 
     private DailyStatus statusOf(WorkdayRecord workday, List<Incident> incidents) {
         if (workday.isClockedIn()) return isClockOutOverdue(workday) ? DailyStatus.PENDING_CLOCK_OUT : DailyStatus.PRESENT;
-        if (workday.hasWorked()) return incidents.isEmpty() ? DailyStatus.COMPLIANT : DailyStatus.WITH_INCIDENTS;
+        if (workday.hasWorked()) return incidents.isEmpty() ? DailyStatus.COMPLIANT : unlessAllJustified(incidents, DailyStatus.WITH_INCIDENTS);
+        if (workday.expected().isHoliday()) return DailyStatus.HOLIDAY;
         if (workday.expected().isRestDay()) return DailyStatus.REST_DAY;
-        return anySlotIsDue(workday) ? DailyStatus.ABSENT : DailyStatus.NOT_STARTED;
+        return anySlotIsDue(workday) ? unlessAllJustified(incidents, DailyStatus.ABSENT) : DailyStatus.NOT_STARTED;
+    }
+
+    private static DailyStatus unlessAllJustified(List<Incident> incidents, DailyStatus statusWithUnjustifiedIncidents) {
+        return incidents.stream().allMatch(Incident::isJustified) ? DailyStatus.JUSTIFIED : statusWithUnjustifiedIncidents;
     }
 
     private Stream<Incident> incidentsDuring(TimeInterval slot, WorkdayRecord workday) {

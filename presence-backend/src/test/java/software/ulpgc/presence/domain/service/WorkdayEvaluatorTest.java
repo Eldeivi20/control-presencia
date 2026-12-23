@@ -4,12 +4,17 @@ import org.junit.jupiter.api.Test;
 import software.ulpgc.presence.domain.model.attendance.DailyAttendance;
 import software.ulpgc.presence.domain.model.attendance.DailyStatus;
 import software.ulpgc.presence.domain.model.attendance.Incident;
+import software.ulpgc.presence.domain.model.attendance.IncidentJustifications;
 import software.ulpgc.presence.domain.model.attendance.IncidentType;
+import software.ulpgc.presence.domain.model.attendance.Justification;
 import software.ulpgc.presence.domain.model.attendance.PunctualityTolerance;
 import software.ulpgc.presence.domain.model.attendance.WorkdayRecord;
+import software.ulpgc.presence.domain.model.calendar.Holiday;
 import software.ulpgc.presence.domain.model.employee.EmployeeId;
 import software.ulpgc.presence.domain.model.schedule.ContinuousSchedule;
 import software.ulpgc.presence.domain.model.schedule.ExampleSchedules;
+import software.ulpgc.presence.domain.model.schedule.ExpectedWorkday;
+import software.ulpgc.presence.domain.model.time.DateRange;
 import software.ulpgc.presence.domain.model.time.TimeInterval;
 
 import java.time.Duration;
@@ -40,9 +45,27 @@ class WorkdayEvaluatorTest {
         return new Incident(OFFICE_WORKER, day, type, deviation);
     }
 
+    private static Justification justificationOnMonday(IncidentType type, String reason) {
+        return Justification.ofIncidentType(OFFICE_WORKER, DateRange.singleDay(MONDAY), type, reason);
+    }
+
+    private static DailyAttendance evaluate(ExpectedWorkday expected, IncidentJustifications justifications, LocalDateTime now,
+                                            Optional<LocalDateTime> openClockIn, TimeInterval... workedIntervals) {
+        WorkdayRecord workday = new WorkdayRecord(OFFICE_WORKER, expected, List.of(workedIntervals), openClockIn);
+        return new WorkdayEvaluator(FIVE_MINUTES, justifications, now).evaluate(workday);
+    }
+
     private DailyAttendance evaluate(LocalDate day, LocalDateTime now, Optional<LocalDateTime> openClockIn, TimeInterval... workedIntervals) {
-        WorkdayRecord workday = new WorkdayRecord(OFFICE_WORKER, office.expectedWorkdayOn(day), List.of(workedIntervals), openClockIn);
-        return new WorkdayEvaluator(FIVE_MINUTES, now).evaluate(workday);
+        return evaluate(office.expectedWorkdayOn(day), IncidentJustifications.none(), now, openClockIn, workedIntervals);
+    }
+
+    private DailyAttendance evaluateMondayJustifiedBy(Justification justification, TimeInterval... workedIntervals) {
+        return evaluate(office.expectedWorkdayOn(MONDAY), new IncidentJustifications(List.of(justification)), monday(18, 0), Optional.empty(), workedIntervals);
+    }
+
+    private static DailyAttendance evaluateHolidayOnMonday(TimeInterval... workedIntervals) {
+        ExpectedWorkday holiday = ExpectedWorkday.holiday(Holiday.forEveryWorkCenter(MONDAY, "Regional holiday"));
+        return evaluate(holiday, IncidentJustifications.none(), monday(18, 0), Optional.empty(), workedIntervals);
     }
 
     @Test
@@ -129,5 +152,45 @@ class WorkdayEvaluatorTest {
                 worked(SATURDAY.atTime(10, 0), SATURDAY.atTime(12, 0)));
         assertEquals(DailyStatus.WITH_INCIDENTS, attendance.status());
         assertEquals(List.of(incident(SATURDAY, IncidentType.WORK_OUTSIDE_SCHEDULE, Duration.ofHours(2))), attendance.incidents());
+    }
+
+    @Test
+    void holidayWithoutClockingsIsAHolidayWithNothingExpected() {
+        DailyAttendance attendance = evaluateHolidayOnMonday();
+        assertEquals(DailyStatus.HOLIDAY, attendance.status());
+        assertEquals(List.of(), attendance.incidents());
+        assertEquals(Duration.ZERO, attendance.workday().deviation());
+    }
+
+    @Test
+    void workingOnAHolidayIsWorkOutsideTheSchedule() {
+        DailyAttendance attendance = evaluateHolidayOnMonday(worked(monday(9, 0), monday(11, 0)));
+        assertEquals(DailyStatus.WITH_INCIDENTS, attendance.status());
+        assertEquals(List.of(incident(MONDAY, IncidentType.WORK_OUTSIDE_SCHEDULE, Duration.ofHours(2))), attendance.incidents());
+    }
+
+    @Test
+    void justifiedLateArrivalKeepsItsDeviationAndLeavesTheDayJustified() {
+        DailyAttendance attendance = evaluateMondayJustifiedBy(
+                justificationOnMonday(IncidentType.LATE_ARRIVAL, "Medical appointment"), worked(monday(9, 30), monday(15, 0)));
+        assertEquals(DailyStatus.JUSTIFIED, attendance.status());
+        assertEquals(List.of(incident(MONDAY, IncidentType.LATE_ARRIVAL, Duration.ofMinutes(90)).justifiedBecause("Medical appointment")),
+                attendance.incidents());
+        assertEquals(Duration.ofMinutes(-90), attendance.workday().deviation());
+    }
+
+    @Test
+    void justifiedAbsenceIsNoLongerAnAbsentDay() {
+        DailyAttendance attendance = evaluateMondayJustifiedBy(Justification.ofEveryIncident(OFFICE_WORKER, DateRange.singleDay(MONDAY), "Sick leave"));
+        assertEquals(DailyStatus.JUSTIFIED, attendance.status());
+        assertEquals(Duration.ofHours(-7), attendance.workday().deviation());
+    }
+
+    @Test
+    void justifyingOnlySomeIncidentsKeepsTheDayWithIncidents() {
+        DailyAttendance attendance = evaluateMondayJustifiedBy(
+                justificationOnMonday(IncidentType.LATE_ARRIVAL, "Medical appointment"), worked(monday(9, 30), monday(13, 0)));
+        assertEquals(DailyStatus.WITH_INCIDENTS, attendance.status());
+        assertEquals(List.of(true, false), attendance.incidents().stream().map(Incident::isJustified).toList());
     }
 }

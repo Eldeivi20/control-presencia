@@ -2,6 +2,7 @@ package software.ulpgc.presence.query.view;
 
 import software.ulpgc.presence.client.model.AttendanceReport;
 import software.ulpgc.presence.client.model.DailyAttendance;
+import software.ulpgc.presence.client.model.Incident;
 import software.ulpgc.presence.desktop.view.ResultRow;
 import software.ulpgc.presence.desktop.view.ResultTable;
 import software.ulpgc.presence.desktop.view.Tone;
@@ -38,14 +39,20 @@ public record AttendanceReportSummary(String heading, ResultTable days, String t
         return "Previsto: " + durationOf(report.expectedMinutes())
                 + SEPARATOR + "Trabajado: " + durationOf(report.workedMinutes())
                 + SEPARATOR + "Desviación: " + signedDurationOf(report.deviationMinutes())
-                + SEPARATOR + incidentCountOf(report.incidents().size());
+                + SEPARATOR + incidentCountOf(report.incidents());
     }
 
-    private static String incidentCountOf(int count) {
-        return switch (count) {
+    private static String incidentCountOf(List<Incident> incidents) {
+        long justified = incidents.stream().filter(Incident::isJustified).count();
+        String count = switch (incidents.size()) {
             case 0 -> "Sin incidencias";
             case 1 -> "1 incidencia";
-            default -> count + " incidencias";
+            default -> incidents.size() + " incidencias";
         };
+        return justified == 0 ? count : count + " (" + justifiedCountOf(justified) + ")";
+    }
+
+    private static String justifiedCountOf(long justified) {
+        return justified == 1 ? "1 justificada" : justified + " justificadas";
     }
 }

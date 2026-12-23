@@ -30,8 +30,10 @@ public class InMemoryPresenceSystem {
     public final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
     public final InMemoryAssignmentRepository assignments = new InMemoryAssignmentRepository();
     public final InMemoryClockEventStore clockEvents = new InMemoryClockEventStore();
+    public final InMemoryHolidayRepository holidays = new InMemoryHolidayRepository();
+    public final InMemoryJustificationRepository justifications = new InMemoryJustificationRepository();
     public final InMemoryAuditTrail auditTrail = new InMemoryAuditTrail();
-    public final PersonnelFiles personnelFiles = new PersonnelFiles(employees, schedules, assignments, clockEvents);
+    public final PersonnelFiles personnelFiles = new PersonnelFiles(employees, schedules, assignments, clockEvents, holidays, justifications);
     public final PresenceEvaluator evaluator = new PresenceEvaluator(PunctualityTolerance.ofMinutes(5));
     public final TimeProvider timeProvider = this::currentTime;
 

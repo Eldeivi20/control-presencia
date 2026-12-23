@@ -15,8 +15,10 @@ import software.ulpgc.presence.client.model.ClockEventType;
 import software.ulpgc.presence.client.model.CurrentPresence;
 import software.ulpgc.presence.client.model.Employee;
 import software.ulpgc.presence.client.model.EmployeeDailyAttendance;
+import software.ulpgc.presence.client.model.Holiday;
 import software.ulpgc.presence.client.model.Incident;
 import software.ulpgc.presence.client.model.IncidentType;
+import software.ulpgc.presence.client.model.Justification;
 import software.ulpgc.presence.client.model.Schedule;
 
 import java.lang.reflect.Type;
@@ -35,6 +37,8 @@ public class HttpPresenceGateway implements AttendanceGateway, QueryGateway, Adm
     private static final Type INCIDENTS = listOf(Incident.class);
     private static final Type DAILY_OVERVIEW = listOf(EmployeeDailyAttendance.class);
     private static final Type AUDIT_ENTRIES = listOf(AuditEntry.class);
+    private static final Type HOLIDAYS = listOf(Holiday.class);
+    private static final Type JUSTIFICATIONS = listOf(Justification.class);
 
     private final JsonHttpClient client;
 
@@ -120,6 +124,26 @@ public class HttpPresenceGateway implements AttendanceGateway, QueryGateway, Adm
     @Override
     public Assignment assignSchedule(String employeeId, String scheduleId, LocalDate from, LocalDate to) {
         return client.post(employeePath(employeeId, "/assignments"), new AssignmentPayload(scheduleId, from, to), Assignment.class);
+    }
+
+    @Override
+    public List<Holiday> holidays() {
+        return client.get("/holidays", HOLIDAYS);
+    }
+
+    @Override
+    public Holiday declareHoliday(Holiday holiday) {
+        return client.post("/holidays", holiday, Holiday.class);
+    }
+
+    @Override
+    public List<Justification> justificationsOf(String employeeId) {
+        return client.get(employeePath(employeeId, "/justifications"), JUSTIFICATIONS);
+    }
+
+    @Override
+    public Justification justifyIncidents(Justification justification) {
+        return client.post(employeePath(justification.employeeId(), "/justifications"), JustificationPayload.of(justification), Justification.class);
     }
 
     private static String employeePath(String employeeId, String resource) {

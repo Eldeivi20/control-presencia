@@ -22,7 +22,7 @@ final class WorkdayCells {
 
     static List<String> of(DailyAttendance day) {
         return List.of(
-                statusOf(day.status()),
+                statusOf(day),
                 orNoValue(intervalsOf(day.expected())),
                 orNoValue(workedSlotsOf(day)),
                 durationOf(day.workedMinutes()),

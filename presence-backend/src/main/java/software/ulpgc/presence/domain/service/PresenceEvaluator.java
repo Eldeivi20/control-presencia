@@ -2,6 +2,7 @@ package software.ulpgc.presence.domain.service;
 
 import software.ulpgc.presence.domain.model.attendance.AttendanceTimeline;
 import software.ulpgc.presence.domain.model.attendance.DailyAttendance;
+import software.ulpgc.presence.domain.model.attendance.IncidentJustifications;
 import software.ulpgc.presence.domain.model.attendance.PunctualityTolerance;
 import software.ulpgc.presence.domain.model.attendance.WorkdayRecord;
 import software.ulpgc.presence.domain.model.employee.EmployeeId;
@@ -26,13 +27,15 @@ public class PresenceEvaluator {
         this.tolerance = requirePresent(tolerance, "punctuality tolerance");
     }
 
-    public DailyAttendance evaluateDay(AttendanceTimeline timeline, ExpectedWorkdays expectations, LocalDate date, LocalDateTime now) {
-        return evaluatePeriod(timeline, expectations, DateRange.singleDay(date), now).getFirst();
+    public DailyAttendance evaluateDay(AttendanceTimeline timeline, ExpectedWorkdays expectations, IncidentJustifications justifications,
+                                       LocalDate date, LocalDateTime now) {
+        return evaluatePeriod(timeline, expectations, justifications, DateRange.singleDay(date), now).getFirst();
     }
 
-    public List<DailyAttendance> evaluatePeriod(AttendanceTimeline timeline, ExpectedWorkdays expectations, DateRange period, LocalDateTime now) {
+    public List<DailyAttendance> evaluatePeriod(AttendanceTimeline timeline, ExpectedWorkdays expectations, IncidentJustifications justifications,
+                                                DateRange period, LocalDateTime now) {
         AttributedWork work = attribute(timeline, new WorkdayAttribution(expectations), now);
-        WorkdayEvaluator evaluator = new WorkdayEvaluator(tolerance, now);
+        WorkdayEvaluator evaluator = new WorkdayEvaluator(tolerance, justifications, now);
         return period.days()
                 .map(expectations::on)
                 .map(work::recordOf)

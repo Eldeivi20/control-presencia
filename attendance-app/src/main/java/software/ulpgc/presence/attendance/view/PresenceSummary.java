@@ -42,7 +42,7 @@ public record PresenceSummary(String headline,
     }
 
     private static String workdayOf(DailyAttendance day) {
-        return "Jornada del " + dateOf(day.date()) + ": " + statusOf(day.status());
+        return "Jornada del " + dateOf(day.date()) + ": " + statusOf(day);
     }
 
     private static String expectedHoursOf(DailyAttendance day) {

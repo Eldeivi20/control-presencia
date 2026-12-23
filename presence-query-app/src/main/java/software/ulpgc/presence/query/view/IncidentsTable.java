@@ -18,7 +18,7 @@ import static software.ulpgc.presence.desktop.view.SpanishTexts.durationOf;
 import static software.ulpgc.presence.desktop.view.SpanishTexts.incidentTypeOf;
 
 public final class IncidentsTable {
-    public static final List<String> COLUMNS = List.of("Día", "Persona", "Incidencia", "Desviación");
+    public static final List<String> COLUMNS = List.of("Día", "Persona", "Incidencia", "Desviación", "Justificación");
 
     private IncidentsTable() {
     }
@@ -33,7 +33,8 @@ public final class IncidentsTable {
                 dayOf(incident.date()),
                 Optional.ofNullable(employeesById.get(incident.employeeId())).map(SpanishTexts::employeeOf).orElse(incident.employeeId()),
                 incidentTypeOf(incident.type()),
-                incident.deviationMinutes() > 0 ? durationOf(incident.deviationMinutes()) : ResultTable.NO_VALUE),
-                Tone.of(incident.type()));
+                incident.deviationMinutes() > 0 ? durationOf(incident.deviationMinutes()) : ResultTable.NO_VALUE,
+                incident.justificationReason().orElse(ResultTable.NO_VALUE)),
+                Tone.of(incident));
     }
 }

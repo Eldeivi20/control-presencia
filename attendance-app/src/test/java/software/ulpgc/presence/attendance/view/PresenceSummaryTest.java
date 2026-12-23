@@ -31,7 +31,7 @@ class PresenceSummaryTest {
 
     private static DailyAttendance workday(DailyStatus status, List<Interval> expected, LocalDateTime clockedInSince, List<Incident> incidents) {
         long expectedMinutes = expected.stream().mapToLong(interval -> Duration.between(interval.start(), interval.end()).toMinutes()).sum();
-        return new DailyAttendance("EMP-001", WEDNESDAY, status, expected, List.of(), clockedInSince,
+        return new DailyAttendance("EMP-001", WEDNESDAY, status, null, expected, List.of(), clockedInSince,
                 expectedMinutes, 0, -expectedMinutes, incidents);
     }
 
@@ -68,6 +68,24 @@ class PresenceSummaryTest {
         DailyAttendance restDay = workday(DailyStatus.REST_DAY, List.of(), null, List.of());
         assertEquals("Horario previsto: sin trabajo previsto",
                 PresenceSummary.of(new CurrentPresence(OFFICE_WORKER, false, null, restDay)).expectedHours());
+    }
+
+    @Test
+    void holidayIsNamedAndHasNoExpectedWork() {
+        DailyAttendance canaryIslandsDay = new DailyAttendance("EMP-001", WEDNESDAY, DailyStatus.HOLIDAY, "Día de Canarias", List.of(), List.of(),
+                null, 0, 0, 0, List.of());
+        PresenceSummary summary = PresenceSummary.of(new CurrentPresence(OFFICE_WORKER, false, null, canaryIslandsDay));
+        assertEquals("Jornada del 25/11/2026: Festivo (Día de Canarias)", summary.workday());
+        assertEquals("Horario previsto: sin trabajo previsto", summary.expectedHours());
+    }
+
+    @Test
+    void justifiedIncidentsShowTheirReason() {
+        DailyAttendance justifiedAbsence = workday(DailyStatus.JUSTIFIED, List.of(hours(8, 15)), null,
+                List.of(new Incident("EMP-001", WEDNESDAY, IncidentType.ABSENCE, 420).justifiedBecause("Cita médica")));
+        PresenceSummary summary = PresenceSummary.of(new CurrentPresence(OFFICE_WORKER, false, null, justifiedAbsence));
+        assertEquals("Jornada del 25/11/2026: Jornada justificada", summary.workday());
+        assertEquals(List.of("Ausencia de 7 h 00 min (justificada: Cita médica)"), summary.incidents());
     }
 
     @Test

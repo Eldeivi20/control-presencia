@@ -4,6 +4,7 @@ import software.ulpgc.presence.domain.exceptions.DateOutsideAssignmentPeriodExce
 import software.ulpgc.presence.domain.exceptions.MissingRequiredValueException;
 import software.ulpgc.presence.domain.exceptions.OverlappingAssignmentException;
 import software.ulpgc.presence.domain.exceptions.ScheduleNotAssignedException;
+import software.ulpgc.presence.domain.model.calendar.HolidayCalendar;
 import software.ulpgc.presence.domain.model.employee.EmployeeId;
 import software.ulpgc.presence.domain.model.time.DateRange;
 
@@ -17,6 +18,7 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static software.ulpgc.presence.domain.model.RequiredValues.requirePresent;
+import static software.ulpgc.presence.domain.model.RequiredValues.requireText;
 
 public record SchedulePlan(EmployeeId employeeId, List<ScheduleAssignment> assignments, Map<ScheduleId, Schedule> schedules) implements ExpectedWorkdays {
     public SchedulePlan {
@@ -55,6 +57,16 @@ public record SchedulePlan(EmployeeId employeeId, List<ScheduleAssignment> assig
         return scheduleOn(date)
                 .map(schedule -> schedule.expectedWorkdayOn(date))
                 .orElseGet(() -> ExpectedWorkday.restDay(date));
+    }
+
+    public ExpectedWorkdays observing(HolidayCalendar holidays, String workCenter) {
+        requirePresent(holidays, "holiday calendar");
+        String employeeWorkCenter = requireText(workCenter, "work center of the schedule plan");
+        return date -> scheduleOn(date)
+                .filter(Schedule::restsOnHolidays)
+                .flatMap(schedule -> holidays.holidayOn(date, employeeWorkCenter))
+                .map(ExpectedWorkday::holiday)
+                .orElseGet(() -> on(date));
     }
 
     public void requireCoverageOf(DateRange period) {

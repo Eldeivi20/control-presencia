@@ -3,6 +3,7 @@ package software.ulpgc.presence.infrastructure.seed;
 import software.ulpgc.presence.domain.model.time.TimeInterval;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Map;
 
@@ -38,6 +39,14 @@ enum DemoBehaviour {
 
     static DemoBehaviour forDaysAgo(int daysAgo) {
         return BEHAVIOUR_BY_DAYS_AGO.getOrDefault(daysAgo, ON_TIME);
+    }
+
+    LocalDate dateBefore(LocalDate today) {
+        return BEHAVIOUR_BY_DAYS_AGO.entrySet().stream()
+                .filter(behaviourOfTheDay -> behaviourOfTheDay.getValue() == this)
+                .map(behaviourOfTheDay -> today.minusDays(behaviourOfTheDay.getKey()))
+                .findFirst()
+                .orElseThrow();
     }
 
     boolean showsUp() {

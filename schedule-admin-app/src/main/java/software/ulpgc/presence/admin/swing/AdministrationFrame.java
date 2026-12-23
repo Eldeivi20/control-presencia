@@ -6,11 +6,19 @@ import software.ulpgc.presence.admin.view.AssignmentsDisplay;
 import software.ulpgc.presence.admin.view.AssignmentsTable;
 import software.ulpgc.presence.admin.view.EmployeeForm;
 import software.ulpgc.presence.admin.view.EmployeesTable;
+import software.ulpgc.presence.admin.view.HolidayForm;
+import software.ulpgc.presence.admin.view.HolidaysDisplay;
+import software.ulpgc.presence.admin.view.HolidaysTable;
+import software.ulpgc.presence.admin.view.JustificationForm;
+import software.ulpgc.presence.admin.view.JustificationsDisplay;
+import software.ulpgc.presence.admin.view.JustificationsTable;
 import software.ulpgc.presence.admin.view.ScheduleForm;
 import software.ulpgc.presence.admin.view.SchedulesDisplay;
 import software.ulpgc.presence.admin.view.SchedulesTable;
 import software.ulpgc.presence.client.model.Assignment;
 import software.ulpgc.presence.client.model.Employee;
+import software.ulpgc.presence.client.model.Holiday;
+import software.ulpgc.presence.client.model.Justification;
 import software.ulpgc.presence.client.model.Schedule;
 import software.ulpgc.presence.desktop.control.Command;
 import software.ulpgc.presence.desktop.swing.BackendAvailabilityLabel;
@@ -35,7 +43,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-public class AdministrationFrame extends JFrame implements FeedbackDisplay, SuccessDisplay, EmployeesDisplay, SchedulesDisplay, AssignmentsDisplay {
+public class AdministrationFrame extends JFrame
+        implements FeedbackDisplay, SuccessDisplay, EmployeesDisplay, SchedulesDisplay, AssignmentsDisplay, HolidaysDisplay, JustificationsDisplay {
     private static final Dimension INITIAL_SIZE = new Dimension(1240, 760);
     private static final Dimension MINIMUM_SIZE = new Dimension(1000, 640);
 
@@ -43,6 +52,8 @@ public class AdministrationFrame extends JFrame implements FeedbackDisplay, Succ
     private final SchedulesTab schedulesTab = new SchedulesTab();
     private final AssignmentsTab assignmentsTab = new AssignmentsTab();
     private final EmployeesTab employeesTab = new EmployeesTab();
+    private final HolidaysTab holidaysTab = new HolidaysTab();
+    private final JustificationsTab justificationsTab = new JustificationsTab();
     private final BackendAvailabilityLabel backendAvailability = new BackendAvailabilityLabel();
     private final MessageLabel message = new MessageLabel();
 
@@ -53,6 +64,9 @@ public class AdministrationFrame extends JFrame implements FeedbackDisplay, Succ
         assignmentsTab.onAction(() -> run(AdministrationAction.ASSIGN_SCHEDULE));
         assignmentsTab.onEmployeeChange(() -> run(AdministrationAction.SHOW_ASSIGNMENTS));
         employeesTab.onAction(() -> run(AdministrationAction.REGISTER_EMPLOYEE));
+        holidaysTab.onAction(() -> run(AdministrationAction.DECLARE_HOLIDAY));
+        justificationsTab.onAction(() -> run(AdministrationAction.JUSTIFY_INCIDENTS));
+        justificationsTab.onEmployeeChange(() -> run(AdministrationAction.SHOW_JUSTIFICATIONS));
         setContentPane(content());
         setSize(INITIAL_SIZE);
         setMinimumSize(MINIMUM_SIZE);
@@ -70,6 +84,7 @@ public class AdministrationFrame extends JFrame implements FeedbackDisplay, Succ
     public void refresh() {
         run(AdministrationAction.LOAD_SCHEDULES);
         run(AdministrationAction.LOAD_EMPLOYEES);
+        run(AdministrationAction.LOAD_HOLIDAYS);
     }
 
     public ScheduleForm scheduleForm() {
@@ -82,6 +97,14 @@ public class AdministrationFrame extends JFrame implements FeedbackDisplay, Succ
 
     public EmployeeForm employeeForm() {
         return employeesTab;
+    }
+
+    public HolidayForm holidayForm() {
+        return holidaysTab;
+    }
+
+    public JustificationForm justificationForm() {
+        return justificationsTab;
     }
 
     @Override
@@ -111,12 +134,26 @@ public class AdministrationFrame extends JFrame implements FeedbackDisplay, Succ
         markBackendAvailable();
         employeesTab.display(EmployeesTable.of(employees));
         assignmentsTab.showEmployees(employees);
+        holidaysTab.showEmployees(employees);
+        justificationsTab.showEmployees(employees);
     }
 
     @Override
     public void showAssignments(List<Assignment> assignments, List<Schedule> schedules) {
         markBackendAvailable();
         assignmentsTab.display(AssignmentsTable.of(assignments, schedules, LocalDate.now()));
+    }
+
+    @Override
+    public void showHolidays(List<Holiday> holidays) {
+        markBackendAvailable();
+        holidaysTab.display(HolidaysTable.of(holidays));
+    }
+
+    @Override
+    public void showJustifications(List<Justification> justifications) {
+        markBackendAvailable();
+        justificationsTab.display(JustificationsTable.of(justifications));
     }
 
     private void markBackendAvailable() {
@@ -129,6 +166,8 @@ public class AdministrationFrame extends JFrame implements FeedbackDisplay, Succ
         tabs.addTab("Horarios", schedulesTab);
         tabs.addTab("Asignaciones", assignmentsTab);
         tabs.addTab("Personas", employeesTab);
+        tabs.addTab("Festivos", holidaysTab);
+        tabs.addTab("Justificaciones", justificationsTab);
         JPanel content = new JPanel(new BorderLayout(0, 12));
         content.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
         content.add(header(), BorderLayout.NORTH);

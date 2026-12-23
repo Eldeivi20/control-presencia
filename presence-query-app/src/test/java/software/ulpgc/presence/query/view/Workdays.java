@@ -25,12 +25,16 @@ final class Workdays {
     }
 
     static DailyAttendance lateArrival() {
-        return new DailyAttendance("EMP-001", WEDNESDAY, DailyStatus.WITH_INCIDENTS, List.of(slot(8, 0, 15, 0)), List.of(slot(8, 18, 15, 2)),
+        return new DailyAttendance("EMP-001", WEDNESDAY, DailyStatus.WITH_INCIDENTS, null, List.of(slot(8, 0, 15, 0)), List.of(slot(8, 18, 15, 2)),
                 null, 420, 404, -16, List.of(LATE_ARRIVAL));
     }
 
+    static DailyAttendance holiday(String name) {
+        return new DailyAttendance("EMP-001", WEDNESDAY, DailyStatus.HOLIDAY, name, List.of(), List.of(), null, 0, 0, 0, List.of());
+    }
+
     static DailyAttendance stillInsideSince(LocalDateTime since, List<Interval> closedSlots) {
-        return new DailyAttendance("EMP-001", WEDNESDAY, DailyStatus.PRESENT, List.of(slot(8, 0, 15, 0)), closedSlots,
+        return new DailyAttendance("EMP-001", WEDNESDAY, DailyStatus.PRESENT, null, List.of(slot(8, 0, 15, 0)), closedSlots,
                 since, 420, 240, -180, List.of());
     }
 }

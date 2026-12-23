@@ -19,6 +19,8 @@ El sistema soporta las tres familias de horario exigidas, modeladas con cuatro t
 | Turnos rotatorios | Planta de hospital con dos mañanas, dos tardes, dos noches y dos días de descanso |
 | Guardias | Urgencias de hospital con guardias de 24 horas en fin de semana y de 17 horas entre semana |
 
+Como idea propia, el sistema añade un calendario de festivos por centro de trabajo y la justificación de incidencias, explicados en [Idea propia: festivos e incidencias justificadas](#idea-propia-festivos-e-incidencias-justificadas).
+
 ## Decisiones tecnológicas
 
 | Aspecto | Elección |
@@ -52,7 +54,8 @@ El dominio vive en `presence-backend`, en el paquete `software.ulpgc.presence.do
 | `domain.model.time` | Tramos, intervalos y periodos de fechas |
 | `domain.model.employee` | Personas |
 | `domain.model.schedule` | Horarios, turnos, guardias, jornadas esperadas y asignaciones |
-| `domain.model.attendance` | Fichajes, línea temporal de fichajes, jornadas registradas, estado diario e incidencias |
+| `domain.model.attendance` | Fichajes, línea temporal de fichajes, jornadas registradas, estado diario, incidencias y sus justificaciones |
+| `domain.model.calendar` | Festivos y calendario de festivos |
 | `domain.service` | Servicios de dominio que calculan la presencia |
 | `domain.exceptions` | Errores de dominio |
 
@@ -63,14 +66,17 @@ El dominio vive en `presence-backend`, en el paquete `software.ulpgc.presence.do
 | Intervalo concreto | `TimeInterval`, `TimeIntervals` | Tramo situado en una fecha. Calcula duración, pertenencia y solapamiento con otros intervalos |
 | Periodo | `DateRange` | Rango de fechas con ambos extremos incluidos |
 | Horario | `Schedule` | Interfaz sellada que implementan los cuatro tipos de horario |
-| Jornada esperada | `ExpectedWorkday` | Intervalos que un horario espera que se trabajen en una fecha. Está vacía en los días de descanso |
+| Jornada esperada | `ExpectedWorkday`, `ExpectedWorkdays` | Intervalos que un horario espera que se trabajen en una fecha. Está vacía en los días de descanso y en los festivos, que además indican de qué festivo se trata |
 | Semana laboral | `WorkingDays`, `WeeklyTimetable` | Días laborables de la semana y tramos diarios que se repiten en ellos |
 | Turno | `Shift`, `RestDay`, `RotationDay` | Turno con nombre o día de descanso dentro de una rotación |
 | Guardia | `Guard` | Tramo de guardia que empieza en una fecha concreta |
 | Asignación | `ScheduleAssignment` | Horario (`ScheduleId`) asignado a una persona durante un periodo |
-| Plan de horarios | `SchedulePlan` | Asignaciones de una persona con sus horarios. Indica qué jornada se espera cada día y garantiza que las asignaciones no se solapan |
+| Plan de horarios | `SchedulePlan` | Asignaciones de una persona con sus horarios. Indica qué jornada se espera cada día, con o sin los festivos de su centro, y garantiza que las asignaciones no se solapan |
+| Festivo | `Holiday` | Día no laborable con nombre, para todos los centros de trabajo o para uno solo |
+| Calendario de festivos | `HolidayCalendar` | Festivos ordenados por fecha. Indica si un día es festivo en un centro y garantiza que no se declaran dos festivos que coinciden |
 | Fichaje | `ClockEvent` | Entrada o salida (`ClockEventType`) con fecha, hora, persona y origen (`ClockEventOrigin`) |
-| Incidencia | `Incident`, `IncidentType` | Retraso, salida temprana, ausencia, salida pendiente o trabajo fuera de horario, con su desviación |
+| Incidencia | `Incident`, `IncidentType` | Retraso, salida temprana, ausencia, salida pendiente o trabajo fuera de horario, con su desviación y, si está justificada, el motivo |
+| Justificación | `Justification`, `IncidentJustifications` | Motivo que justifica las incidencias de una persona durante un periodo, las de un tipo o todas. Las justificaciones de una persona nunca cubren dos veces la misma incidencia |
 | Línea temporal | `AttendanceTimeline`, `ClockingRules` | Fichajes de una persona en orden cronológico y siempre coherentes. Empareja entradas con salidas y sabe si hay una entrada abierta |
 | Jornada registrada | `WorkdayRecord` | Jornada esperada de una fecha junto con los periodos trabajados y la entrada abierta que le corresponden |
 | Resultado diario | `DailyAttendance`, `DailyStatus` | Estado del día, incidencias, horas trabajadas y desviación |
@@ -104,6 +110,8 @@ Las reglas de validación se aplican en el propio constructor de cada objeto, de
 | `OverlappingAssignmentException` | Se asigna un horario en un periodo que se solapa con otra asignación de la misma persona |
 | `ScheduleNotAssignedException` | La persona no tiene ningún horario asignado |
 | `DateOutsideAssignmentPeriodException` | La fecha queda fuera de todos los periodos asignados a la persona |
+| `HolidayAlreadyDeclaredException` | Se declara un festivo el mismo día que otro del mismo centro, o el mismo día que uno de todos los centros |
+| `OverlappingJustificationException` | Se justifican incidencias que ya están justificadas durante parte del periodo |
 
 ## Tipos de horario soportados
 
@@ -229,9 +237,11 @@ Las incidencias se calculan a partir de los fichajes cada vez que se evalúa una
 | `PRESENT` (presente) | Tiene una entrada abierta y su jornada no ha terminado |
 | `PENDING_CLOCK_OUT` (salida pendiente) | Tiene una entrada abierta y su jornada ya terminó |
 | `COMPLIANT` (conforme) | Ha trabajado y no tiene incidencias |
-| `WITH_INCIDENTS` (con incidencias) | Ha trabajado y tiene alguna incidencia |
+| `WITH_INCIDENTS` (con incidencias) | Ha trabajado y tiene alguna incidencia sin justificar |
+| `JUSTIFIED` (justificada) | Ha trabajado, o ya debía haber empezado, y todas sus incidencias están justificadas |
+| `HOLIDAY` (festivo) | Es festivo en su centro, su horario descansa en festivos y no ha trabajado |
 | `REST_DAY` (descanso) | No se esperaba trabajo y no ha trabajado |
-| `ABSENT` (ausente) | Se esperaba trabajo, ya debía haber empezado y no ha fichado |
+| `ABSENT` (ausente) | Se esperaba trabajo, ya debía haber empezado, no ha fichado y la ausencia no está justificada |
 | `NOT_STARTED` (sin empezar) | Se espera trabajo más tarde y todavía no ha fichado |
 
 ### Horas trabajadas y desviación
@@ -260,6 +270,66 @@ Las horas trabajadas son la suma de los periodos cerrados, con entrada y salida,
 - La salida temprana solo se juzga cuando termina el tramo, porque hasta entonces la persona puede volver.
 - La tolerancia es la misma para todos los horarios y todas las personas.
 - Las horas extra de un periodo que se solapa con la jornada no generan incidencia: solo aumentan la desviación.
+
+## Idea propia: festivos e incidencias justificadas
+
+### Por qué
+
+Con solo los horarios, el sistema daba por ausente a toda la oficina el día de Navidad y no distinguía a quien faltó por una cita médica de quien no se presentó. Son las dos primeras preguntas de quien revisa la consulta de presencia y, sin respuesta, obligan a corregir las cifras a mano fuera del sistema. La idea propia añade lo necesario para que las incidencias reflejen la realidad: un calendario de festivos por centro de trabajo y la justificación de incidencias, ambos auditados como el resto de modificaciones.
+
+### Festivos
+
+- Un festivo (`Holiday`) tiene una fecha, un nombre y, opcionalmente, un centro de trabajo. Sin centro se aplica a todos; con centro, solo a las personas de ese centro, como una fiesta local.
+- Los horarios semanales, corrido y partido, descansan en festivo: ese día no se espera trabajo y su estado es `HOLIDAY`. Los turnos rotatorios y las guardias no descansan, porque existen para cubrir el servicio todos los días, festivos incluidos. Cada tipo de horario lo indica con `restsOnHolidays()`, y `SchedulePlan.observing` combina el plan de la persona con el calendario de su centro.
+- No se pueden declarar dos festivos que coincidan: el mismo día para el mismo centro, o el mismo día cuando uno de los dos es de todos los centros (`HOLIDAY_ALREADY_DECLARED`).
+- Un festivo local solo se puede declarar para un centro en el que trabaje alguien (`WORK_CENTER_NOT_FOUND`), para que una errata en el nombre no cree un festivo que no se aplica a nadie.
+- Quien trabaja en un festivo de su horario semanal tiene un trabajo fuera de horario, igual que en un día de descanso.
+
+### Incidencias justificadas
+
+- Una justificación (`Justification`) cubre las incidencias de una persona durante un periodo, las de un tipo o todas, y lleva un motivo: una baja médica de una semana justifica todas sus incidencias, y una cita médica solo la ausencia de ese día.
+- Cada incidencia cubierta lleva el motivo de su justificación. Si todas las incidencias de un día están justificadas, el día pasa a `JUSTIFIED`.
+- Las mismas incidencias no se pueden justificar dos veces (`OVERLAPPING_JUSTIFICATION`). Sí se pueden justificar tipos distintos en los mismos días y periodos futuros, como unas vacaciones.
+- El periodo debe estar cubierto por las asignaciones de la persona (`SCHEDULE_NOT_ASSIGNED` o `DATE_OUTSIDE_ASSIGNMENT_PERIOD`).
+- Justificar no cambia las horas: el tiempo trabajado y la desviación siguen siendo los reales, porque se justifica el motivo de la incidencia, no un trabajo que no se hizo.
+
+### Cómo atraviesa la arquitectura
+
+La idea se construyó capa a capa, igual que el resto del sistema, sin cambiar el diseño de ninguna:
+
+| Capa | Piezas |
+|---|---|
+| Dominio | `Holiday` y `HolidayCalendar` en `domain.model.calendar`; `Justification` e `IncidentJustifications` en `domain.model.attendance`. `WorkdayEvaluator` aplica las justificaciones y decide los estados `HOLIDAY` y `JUSTIFIED` |
+| Aplicación | `DeclareHolidayUseCase`, `ListHolidaysUseCase`, `JustifyIncidentsUseCase` y `ListJustificationsUseCase`, los decoradores de auditoría `AuditedHolidayDeclaration` y `AuditedIncidentJustification` y los puertos de salida `HolidayRepository` y `JustificationRepository` |
+| Persistencia | Tablas `holidays` y `justifications`, que solo admiten inserciones |
+| API HTTP | `GET` y `POST` en `/holidays` y en `/employees/{employeeId}/justifications`. Cada jornada indica su festivo y cada incidencia el motivo de su justificación |
+| Cliente | `AdministrationGateway` añade `holidays`, `declareHoliday`, `justificationsOf` y `justifyIncidents` |
+| Frontends | Pestañas «Festivos» y «Justificaciones» en la definición de horarios. La consulta y el registro de asistencia muestran el festivo de cada día y el motivo de cada incidencia justificada |
+
+### Verificación
+
+| Prueba | Qué comprueba |
+|---|---|
+| `HolidayCalendarTest` | Festivos de todos los centros y locales, los que coinciden y se rechazan, los de centros distintos el mismo día y el orden por fecha |
+| `IncidentJustificationsTest` | Qué incidencias cubre cada justificación según la persona, el periodo y el tipo, y qué solapes se rechazan |
+| `WorkdayEvaluatorTest`, `SchedulePlanTest` y `ScheduleTypesTest` | Los estados `HOLIDAY` y `JUSTIFIED`, y que la oficina y el restaurante descansan en festivo y la planta y las guardias no |
+| `HolidayUseCasesTest` y `JustificationUseCasesTest` | Los casos de uso con todos sus errores, y que el informe, las incidencias y el estado diario aplican los festivos y las justificaciones |
+| `AuditTrailTest` | Que declarar un festivo y justificar incidencias dejan una entrada de auditoría con los centros, el periodo y el motivo |
+| `SqliteHolidayRepositoryTest` y `SqliteJustificationRepositoryTest` | Que se guardan y se recuperan en orden, y que no se pueden modificar ni borrar |
+| `InitialDataLoaderTest` | Los festivos iniciales, que no se generan fichajes en festivo y que las justificaciones iniciales cubren incidencias que de verdad ocurrieron |
+| `HolidayAndJustificationEndpointsTest` | La API de festivos y justificaciones con el backend real, sus errores, el festivo en el informe y la auditoría |
+| `AdministrationGatewayContractTest` y `QueryGatewayContractTest` | Que el cliente declara festivos, justifica incidencias y recibe el festivo de cada jornada y el motivo de cada incidencia |
+| `AdministrationCommandsTest`, `HolidaysTableTest`, `JustificationsTableTest` y `ScopeOptionTest` | Las pestañas de festivos y justificaciones, sin abrir ninguna ventana |
+
+También se comprobó con el backend real en marcha, dibujando las ventanas en imágenes. La pestaña «Festivos» lista los festivos iniciales, declara un cierre del restaurante y explica en español el intento de repetirlo. La pestaña «Justificaciones» justifica la salida temprana de la oficinista. El estado del día de Navidad muestra a la oficinista y al camarero en «Festivo (Natividad del Señor)», mientras la enfermera mantiene su turno, y el resumen de la oficinista muestra el festivo de la Inmaculada Concepción, sus dos días justificados con su motivo y «5 incidencias (2 justificadas)».
+
+### Límites conocidos de la idea propia
+
+- Los festivos y las justificaciones no se pueden modificar ni borrar. Como los fichajes, quedan como registro auditable y la base de datos rechaza cualquier cambio, así que corregir uno equivocado exigiría una operación de anulación que no existe.
+- Una justificación no cambia las horas ni la desviación: una ausencia justificada sigue restando del tiempo trabajado.
+- Una justificación se aplica a días completos, no a un tramo concreto de una jornada partida.
+- Los festivos móviles, como el Jueves Santo, hay que declararlos cada año: los datos iniciales solo incluyen los de fecha fija.
+- Un festivo afecta igual a todos los horarios semanales de su centro: no se puede indicar que un horario semanal concreto trabaje en festivo.
 
 ## Arquitectura de sistemas
 
@@ -302,7 +372,7 @@ flowchart LR
 | `presence-desktop` | Comandos, textos en español y componentes Swing que comparten los frontends | `presence-client`, solo para cargar las personas | `PresenceGateway` |
 | `presence-client` | Adaptador de comunicación sustituible: traduce cada operación a una petición HTTP y la respuesta JSON a objetos Java | El backend, por HTTP | [Contrato de comunicación HTTP](#contrato-de-comunicación-http) |
 | `presence-backend` | Reglas de horarios y presencia, casos de uso, auditoría y persistencia | La base de datos, mediante sus adaptadores | Puertos de salida de la aplicación |
-| SQLite | Almacenamiento de personas, horarios, asignaciones, fichajes y auditoría | Solo con el backend | [Esquema de la base de datos](#esquema-de-la-base-de-datos) |
+| SQLite | Almacenamiento de personas, horarios, asignaciones, fichajes, festivos, justificaciones y auditoría | Solo con el backend | [Esquema de la base de datos](#esquema-de-la-base-de-datos) |
 
 Los frontends nunca acceden a la base de datos ni conocen las clases del backend. El backend tampoco depende de ningún componente visual. Ambas reglas se comprueban automáticamente: `ArchitectureRulesTest` en el backend, `ClientIndependenceTest` en el cliente, `DesktopIndependenceTest` en las piezas comunes de escritorio y `FrontendIndependenceTest` en cada frontend.
 
@@ -340,7 +410,7 @@ flowchart LR
 
 | Capa | Paquete | Contenido |
 |---|---|---|
-| Dominio | `domain.model.*` | Entidades y objetos valor: personas, horarios, fichajes e incidencias |
+| Dominio | `domain.model.*` | Entidades y objetos valor: personas, horarios, fichajes, incidencias, festivos y justificaciones |
 | Dominio | `domain.service` | Cálculo de presencia: `WorkdayAttribution`, `WorkdayEvaluator` y `PresenceEvaluator` |
 | Dominio | `domain.exceptions` | Reglas de negocio incumplidas |
 | Aplicación | `application.port.in` | Puertos de entrada: una interfaz por caso de uso y los datos que intercambian |
@@ -376,6 +446,10 @@ Cada caso de uso es una interfaz (puerto de entrada) con una única implementaci
 | `QueryIncidentsUseCase` | `QueryIncidentsService` | Incidencias de todas las personas en un periodo, con filtro opcional por tipo | Consulta |
 | `QueryDailyOverviewUseCase` | `QueryDailyOverviewService` | Estado de todas las personas en un día | Consulta |
 | `QueryAuditTrailUseCase` | `QueryAuditTrailService` | Modificaciones registradas en un periodo | Consulta |
+| `DeclareHolidayUseCase` | `DeclareHolidayService` | Declara un festivo para todos los centros o para uno | Definición de horarios |
+| `ListHolidaysUseCase` | `ListHolidaysService` | Lista los festivos por orden de fecha | Definición de horarios |
+| `JustifyIncidentsUseCase` | `JustifyIncidentsService` | Justifica las incidencias de una persona durante un periodo, las de un tipo o todas | Definición de horarios |
+| `ListJustificationsUseCase` | `ListJustificationsService` | Lista las justificaciones de una persona | Definición de horarios |
 
 ### Puertos de salida
 
@@ -385,14 +459,16 @@ Cada caso de uso es una interfaz (puerto de entrada) con una única implementaci
 | `ScheduleRepository` | Guardar y buscar horarios |
 | `AssignmentRepository` | Guardar y buscar asignaciones de horario |
 | `ClockEventStore` | Añadir fichajes y recuperar los de una persona. Nunca los modifica ni los borra |
+| `HolidayRepository` | Guardar y listar los festivos. Nunca los modifica ni los borra |
+| `JustificationRepository` | Guardar las justificaciones y recuperar las de una persona. Nunca las modifica ni las borra |
 | `AuditTrail` | Registrar y consultar las modificaciones |
 | `TimeProvider` | Dar la fecha y la hora actuales, para que los casos de uso no dependan del reloj del sistema |
 
-`PersonnelFiles` reúne, a partir de esos puertos, el expediente de cada persona (`PersonnelFile`): sus datos, su línea temporal de fichajes y su plan de horarios (`SchedulePlan`). Los casos de uso de consulta trabajan sobre ese expediente y delegan el cálculo en los servicios de dominio.
+`PersonnelFiles` reúne, a partir de esos puertos, el expediente de cada persona (`PersonnelFile`): sus datos, su línea temporal de fichajes, su plan de horarios (`SchedulePlan`), el calendario de festivos y sus justificaciones. Los casos de uso de consulta trabajan sobre ese expediente y delegan el cálculo en los servicios de dominio.
 
 ### Auditoría con el patrón Decorator
 
-Los cuatro casos de uso que modifican datos se envuelven en un decorador que implementa el mismo puerto de entrada y delega en el caso de uso real. Solo si la operación termina bien, deja una entrada en el `AuditTrail` con el instante, la acción, el sujeto y un detalle:
+Los seis casos de uso que modifican datos se envuelven en un decorador que implementa el mismo puerto de entrada y delega en el caso de uso real. Solo si la operación termina bien, deja una entrada en el `AuditTrail` con el instante, la acción, el sujeto y un detalle:
 
 | Decorador | Acción registrada | Ejemplo de detalle |
 |---|---|---|
@@ -400,6 +476,8 @@ Los cuatro casos de uso que modifican datos se envuelven en un decorador que imp
 | `AuditedScheduleDefinition` | `SCHEDULE_DEFINED` | Nombre del horario |
 | `AuditedScheduleAssignment` | `SCHEDULE_ASSIGNED` | `Schedule office-continuous from 2026-11-01 to 2026-11-30` |
 | `AuditedClockEventRegistration` | `CLOCK_EVENT_REGISTERED` | `CLOCK_IN at 2026-11-23T08:00 from ATTENDANCE_APP` |
+| `AuditedHolidayDeclaration` | `HOLIDAY_DECLARED` | `Fiesta local for work center Oficina central` |
+| `AuditedIncidentJustification` | `INCIDENTS_JUSTIFIED` | `ABSENCE from 2026-11-17 to 2026-11-17: Cita médica` |
 
 Así la auditoría se añade sin modificar ningún caso de uso, siguiendo el principio abierto/cerrado, y cada clase mantiene una única responsabilidad.
 
@@ -413,6 +491,7 @@ Las reglas de negocio incumplidas son excepciones del dominio (`DomainException`
 | `ScheduleNotFoundException` | El horario no existe |
 | `EmployeeAlreadyExistsException` | Ya hay una persona registrada con ese código |
 | `ScheduleAlreadyExistsException` | Ya hay un horario definido con ese código |
+| `WorkCenterNotFoundException` | No trabaja nadie en el centro de trabajo de un festivo local |
 
 Correspondencia con los errores que exige el enunciado:
 
@@ -452,12 +531,14 @@ Cada puerto de salida tiene su adaptador en `infrastructure.persistence.sqlite`.
 | `ScheduleRepository` | `SqliteScheduleRepository` | `schedules`, `schedule_daily_slots`, `schedule_rotation_days` y `schedule_guards` |
 | `AssignmentRepository` | `SqliteAssignmentRepository` | `schedule_assignments` |
 | `ClockEventStore` | `SqliteClockEventStore` | `clock_events` |
+| `HolidayRepository` | `SqliteHolidayRepository` | `holidays` |
+| `JustificationRepository` | `SqliteJustificationRepository` | `justifications` |
 | `AuditTrail` | `SqliteAuditTrail` | `audit_trail` |
 | `TimeProvider` | `SystemTimeProvider`, en `infrastructure.time` | Reloj del sistema en la zona horaria configurada |
 
 `SqliteSchema` crea las tablas al arrancar si todavía no existen, así que basta con borrar el fichero de la base de datos para empezar de cero. Por defecto el fichero es `data/presence.db`, dentro de una carpeta que `.gitignore` excluye del repositorio. La ruta se cambia con el ajuste `presence.database`, descrito en [Cómo compilar y ejecutar](#cómo-compilar-y-ejecutar).
 
-`PresenceUseCases`, en `infrastructure.wiring`, es la raíz de composición: crea la base de datos y los adaptadores, construye cada caso de uso con sus dependencias, lo envuelve en su decorador de auditoría cuando modifica datos y expone los trece casos de uso a través de sus puertos de entrada.
+`PresenceUseCases`, en `infrastructure.wiring`, es la raíz de composición: crea la base de datos y los adaptadores, construye cada caso de uso con sus dependencias, lo envuelve en su decorador de auditoría cuando modifica datos y expone los diecisiete casos de uso a través de sus puertos de entrada.
 
 ### Esquema de la base de datos
 
@@ -469,6 +550,7 @@ erDiagram
     schedules ||--o{ schedule_rotation_days : "turnos rotatorios"
     schedules ||--o{ schedule_guards : "guardias"
     employees ||--o{ clock_events : "ficha"
+    employees ||--o{ justifications : "tiene justificadas"
     employees {
         TEXT id PK
         TEXT display_name
@@ -513,6 +595,20 @@ erDiagram
         TEXT type
         TEXT origin
     }
+    holidays {
+        INTEGER id PK
+        TEXT holiday_date
+        TEXT name
+        TEXT work_center
+    }
+    justifications {
+        INTEGER id PK
+        TEXT employee_id FK
+        TEXT start_date
+        TEXT end_date
+        TEXT incident_type
+        TEXT reason
+    }
     audit_trail {
         INTEGER id PK
         TEXT recorded_at
@@ -522,7 +618,7 @@ erDiagram
     }
 ```
 
-Las fechas se guardan como `2026-11-23`, las horas como `08:00`, las duraciones en formato ISO-8601 (`PT8H`, `PT24H`) y los instantes como `2026-11-23T07:58:00`, un formato que se ordena correctamente como texto y permite consultar por rangos.
+Un festivo sin `work_center` es de todos los centros, y una justificación sin `incident_type` cubre todas las incidencias. Las fechas se guardan como `2026-11-23`, las horas como `08:00`, las duraciones en formato ISO-8601 (`PT8H`, `PT24H`) y los instantes como `2026-11-23T07:58:00`, un formato que se ordena correctamente como texto y permite consultar por rangos.
 
 ### Cómo se guarda cada tipo de horario
 
@@ -537,10 +633,10 @@ Las fechas se guardan como `2026-11-23`, las horas como `08:00`, las duraciones 
 
 ### Trazabilidad
 
-- Las tablas `clock_events` y `audit_trail` solo admiten inserciones: unos disparadores de la base de datos rechazan cualquier `UPDATE` o `DELETE`, de modo que un fichaje no se puede modificar ni borrar, ni siquiera desde fuera de la aplicación. Las correcciones se registran como fichajes nuevos con origen `MANUAL_CORRECTION`.
+- Las tablas `clock_events`, `holidays`, `justifications` y `audit_trail` solo admiten inserciones: unos disparadores de la base de datos rechazan cualquier `UPDATE` o `DELETE`, de modo que un fichaje, un festivo o una justificación no se pueden modificar ni borrar, ni siquiera desde fuera de la aplicación. Las correcciones se registran como fichajes nuevos con origen `MANUAL_CORRECTION`.
 - Cada fichaje guarda su origen: `ATTENDANCE_APP`, `MANUAL_CORRECTION`, `HTTP_API` o `INITIAL_DATA`.
-- Cada alta de persona, definición de horario, asignación y fichaje deja una entrada en `audit_trail` con el instante en que se registró.
-- Las claves foráneas impiden guardar fichajes o asignaciones de personas u horarios que no existen.
+- Cada alta de persona, definición de horario, asignación, fichaje, festivo y justificación deja una entrada en `audit_trail` con el instante en que se registró.
+- Las claves foráneas impiden guardar fichajes, asignaciones o justificaciones de personas u horarios que no existen.
 
 ### Verificación de la persistencia
 
@@ -549,6 +645,7 @@ Las fechas se guardan como `2026-11-23`, las horas como `08:00`, las duraciones 
 | `SqliteDatabaseTest` | Que el esquema se puede crear varias veces, que los datos siguen tras reabrir el fichero, que una escritura fallida no deja nada a medias, y que funcionan los disparadores y las claves foráneas |
 | `SqliteEmployeeRepositoryTest`, `SqliteScheduleRepositoryTest` y `SqliteAssignmentRepositoryTest` | Que cada repositorio guarda y recupera los objetos de dominio sin perder información, incluidos los cuatro tipos de horario |
 | `SqliteClockEventStoreTest` y `SqliteAuditTrailTest` | Que los fichajes y la auditoría se guardan completos y se consultan en orden y por periodo |
+| `SqliteHolidayRepositoryTest` y `SqliteJustificationRepositoryTest` | Que los festivos y las justificaciones se recuperan en orden, que una justificación de una persona inexistente se rechaza y que ninguno se puede modificar ni borrar |
 | `PersistenceAcrossRestartTest` | Que personas, horarios, asignaciones, la entrada abierta y la auditoría siguen ahí al volver a arrancar el backend sobre el mismo fichero |
 | `ArchitectureRulesTest` | Que el dominio y la aplicación no dependen de la infraestructura ni de ninguna librería externa |
 
@@ -570,7 +667,9 @@ Al arrancar sobre una base de datos sin personas, `InitialDataLoader` carga unos
 | `EMP-005` | Persona sin horario asignado | Oficina central | Ninguno, para poder probar el error de horario no asignado |
 
 - Las asignaciones cubren desde 28 días antes del arranque hasta 180 días después.
-- Se generan los fichajes de los 14 días anteriores a partir de la jornada esperada de cada persona, con origen `INITIAL_DATA`. Normalmente cada persona entra 3 minutos antes y sale 2 minutos después, pero hace 2 días llegó 18 minutos tarde, hace 5 días salió 45 minutos antes y hace 8 días no vino. Así, la consulta muestra incidencias desde el primer momento.
+- Se generan los fichajes de los 14 días anteriores a partir de la jornada esperada de cada persona, con origen `INITIAL_DATA`. Normalmente cada persona entra 3 minutos antes y sale 2 minutos después, pero hace 2 días llegó 18 minutos tarde, hace 5 días salió 45 minutos antes y hace 8 días no vino. Así, la consulta muestra incidencias desde el primer momento. Si alguno de esos días no le tocaba trabajar, esa incidencia no aparece.
+- Se declaran los festivos de fecha fija del año del arranque y del siguiente para todos los centros (Año Nuevo, Epifanía del Señor, Fiesta del Trabajo, Día de Canarias, Asunción de la Virgen, Fiesta Nacional de España, Todos los Santos, Día de la Constitución Española, Inmaculada Concepción y Natividad del Señor) y una fiesta local de la oficina central el 24 de junio. Los fichajes de demostración los respetan: nadie con horario semanal ficha en un festivo de su centro.
+- Se justifican dos incidencias de la demostración: la ausencia de la oficinista de hace 8 días, por una cita médica, y todas las del camarero el día de su salida temprana, por asuntos propios. El resto quedan sin justificar.
 - Si al arrancar todavía no ha terminado un turno de noche o una guardia del día anterior, su entrada queda abierta y la persona aparece como presente.
 
 ## Contrato de comunicación HTTP
@@ -600,6 +699,10 @@ Los frontends se comunican con el backend mediante HTTP y JSON. Todas las rutas 
 | `GET` | `/incidents?from=&to=&type=` | Incidencias de todas las personas, con `type` opcional | `200` con una lista de incidencias |
 | `GET` | `/presence?date=` | Estado de todas las personas en un día | `200` con una lista de estados diarios |
 | `GET` | `/audit?from=&to=` | Modificaciones registradas en un periodo | `200` con una lista de entradas de auditoría |
+| `GET` | `/holidays` | Lista los festivos por orden de fecha | `200` con una lista de festivos |
+| `POST` | `/holidays` | Declara un festivo | `201` con el festivo |
+| `GET` | `/employees/{employeeId}/justifications` | Lista las justificaciones de una persona | `200` con una lista de justificaciones |
+| `POST` | `/employees/{employeeId}/justifications` | Justifica las incidencias de una persona durante un periodo | `201` con la justificación |
 
 ### Personas
 
@@ -660,9 +763,37 @@ Respuesta:
  "type": "CLOCK_IN", "origin": "ATTENDANCE_APP"}
 ```
 
+### Festivos
+
+`workCenter` es opcional: sin él, el festivo es de todos los centros.
+
+```json
+{"date": "2026-12-07", "name": "Fiesta local", "workCenter": "Oficina central"}
+```
+
+### Justificaciones
+
+La petición indica el periodo, el motivo y, opcionalmente, el tipo de incidencia que justifica. Sin `incidentType` se justifican todas. La persona va en la ruta, y la respuesta la incluye como `employeeId`.
+
+```json
+{"from": "2026-11-17", "to": "2026-11-17", "incidentType": "ABSENCE", "reason": "Cita médica"}
+```
+
 ### Jornada diaria
 
-La presencia actual, el informe y el estado diario describen cada jornada con la misma estructura. `clockedInSince` solo aparece si hay una entrada abierta.
+La presencia actual, el informe y el estado diario describen cada jornada con la misma estructura. `clockedInSince` solo aparece si hay una entrada abierta, `holiday` si el día es festivo para la persona y `justification`, dentro de cada incidencia, si está justificada.
+
+```json
+{"employeeId": "EMP-001", "date": "2026-11-17", "status": "JUSTIFIED",
+ "expected": [{"start": "2026-11-17T08:00:00", "end": "2026-11-17T15:00:00"}], "worked": [],
+ "expectedMinutes": 420, "workedMinutes": 0, "deviationMinutes": -420,
+ "incidents": [{"employeeId": "EMP-001", "date": "2026-11-17", "type": "ABSENCE", "deviationMinutes": 420, "justification": "Cita médica"}]}
+```
+
+```json
+{"employeeId": "EMP-001", "date": "2026-12-08", "status": "HOLIDAY", "holiday": "Inmaculada Concepción",
+ "expected": [], "worked": [], "expectedMinutes": 0, "workedMinutes": 0, "deviationMinutes": 0, "incidents": []}
+```
 
 ```json
 {"employeeId": "EMP-001", "date": "2026-11-23", "status": "WITH_INCIDENTS",
@@ -690,8 +821,8 @@ Todos los errores tienen el mismo formato. `error` es el nombre de la excepción
 | Código HTTP | Cuándo | Valores de `error` |
 |---|---|---|
 | `400` | La petición tiene un formato inválido, le faltan datos o incumple una regla del dominio | `INVALID_REQUEST`, `MISSING_REQUIRED_VALUE`, `INVALID_DATE_RANGE`, `INVALID_TIME_SLOT`, `SPLIT_SCHEDULE_NEEDS_TWO_SLOTS`, `OVERLAPPING_TIME_SLOTS` y el resto de reglas de los horarios |
-| `404` | La persona, el horario o la ruta no existen | `EMPLOYEE_NOT_FOUND`, `SCHEDULE_NOT_FOUND`, `ENDPOINT_NOT_FOUND` |
-| `409` | La operación choca con el estado actual | `EMPLOYEE_ALREADY_EXISTS`, `SCHEDULE_ALREADY_EXISTS`, `OVERLAPPING_ASSIGNMENT`, `DUPLICATE_CLOCK_IN`, `CLOCK_OUT_WITHOUT_CLOCK_IN`, `CLOCK_EVENT_OUT_OF_ORDER`, `CLOCK_EVENT_IN_THE_FUTURE` |
+| `404` | La persona, el horario, el centro de trabajo o la ruta no existen | `EMPLOYEE_NOT_FOUND`, `SCHEDULE_NOT_FOUND`, `WORK_CENTER_NOT_FOUND`, `ENDPOINT_NOT_FOUND` |
+| `409` | La operación choca con el estado actual | `EMPLOYEE_ALREADY_EXISTS`, `SCHEDULE_ALREADY_EXISTS`, `OVERLAPPING_ASSIGNMENT`, `DUPLICATE_CLOCK_IN`, `CLOCK_OUT_WITHOUT_CLOCK_IN`, `CLOCK_EVENT_OUT_OF_ORDER`, `CLOCK_EVENT_IN_THE_FUTURE`, `HOLIDAY_ALREADY_DECLARED`, `OVERLAPPING_JUSTIFICATION` |
 | `422` | No hay horario con el que evaluar la operación | `SCHEDULE_NOT_ASSIGNED`, `DATE_OUTSIDE_ASSIGNMENT_PERIOD` |
 | `500` | Error inesperado, que queda registrado en el log del backend | `INTERNAL_ERROR` |
 
@@ -706,6 +837,7 @@ Las pruebas arrancan el backend de verdad en un puerto libre, sobre una base de 
 | `AdministrationEndpointsTest` | Alta de personas, definición de los cuatro tipos de horario, asignaciones, JSON mal formado, rutas inexistentes y sus errores |
 | `AttendanceEndpointsTest` | Entrada, origen por defecto, correcciones, presencia actual, fichaje duplicado, salida sin entrada, persona inexistente, horario no asignado y fichajes futuros |
 | `QueryEndpointsTest` | Informe con sus totales (4200 minutos esperados, 3757 trabajados y −443 de desviación para la oficinista en las dos últimas semanas), fichajes por periodo, incidencias por tipo, estado diario y auditoría |
+| `HolidayAndJustificationEndpointsTest` | Festivos de todos los centros y locales, justificaciones de un tipo y de todos, el estado festivo y justificado en las consultas, sus errores y su auditoría |
 | `ScheduleJsonTest` y `ClockEventRequestJsonTest` | Que los cuatro tipos de horario y los fichajes se traducen a JSON y de vuelta sin perder información |
 | `BackendConfigurationTest` | Valores por defecto, variables de entorno, propiedades de sistema y valores inválidos |
 
@@ -725,10 +857,10 @@ Los frontends no construyen peticiones HTTP ni conocen el JSON: usan las interfa
 | `PresenceGateway` | Base de las otras tres | `isBackendAvailable()` y `employees()` |
 | `AttendanceGateway` | Registro de asistencia | `clock`, `clockAt` para las correcciones y `currentPresenceOf` |
 | `QueryGateway` | Consulta | `attendanceOf`, `clockEventsOf`, `incidentsIn`, `dailyOverviewOn` y `auditEntriesIn` |
-| `AdministrationGateway` | Definición de horarios | `registerEmployee`, `schedules`, `defineSchedule`, `assignmentsOf` y `assignSchedule` |
+| `AdministrationGateway` | Definición de horarios | `registerEmployee`, `schedules`, `defineSchedule`, `assignmentsOf`, `assignSchedule`, `holidays`, `declareHoliday`, `justificationsOf` y `justifyIncidents` |
 
 - **Adaptador.** `HttpPresenceGateway` implementa las tres interfaces con `java.net.http` y Gson. Un frontend recibe su interfaz en el constructor, así que puede recibir cualquier otra implementación, por ejemplo una falsa en sus pruebas, sin cambiar nada más.
-- **Modelo.** Los records del paquete `client.model` (`Employee`, `Schedule`, `ClockEvent`, `DailyAttendance`, `AttendanceReport`…) reflejan el contrato con tipos de `java.time` y enumerados. No contienen reglas de negocio: quien valida es el backend.
+- **Modelo.** Los records del paquete `client.model` (`Employee`, `Schedule`, `ClockEvent`, `DailyAttendance`, `AttendanceReport`, `Holiday`, `Justification`…) reflejan el contrato con tipos de `java.time` y enumerados. No contienen reglas de negocio: quien valida es el backend.
 - **Errores.** `BackendRejectedRequestException` indica que el backend respondió con un error y conserva su código HTTP y su código de error, por ejemplo `409` y `DUPLICATE_CLOCK_IN`. `BackendUnavailableException` indica que el backend no responde.
 - **Dirección del backend.** Se configura con la propiedad `presence.backend-url` o con la variable de entorno `PRESENCE_BACKEND_URL`. Por defecto es `http://localhost:7070/api`.
 - **Dependencias.** El módulo solo depende de Gson. `ClientIndependenceTest` comprueba que no importa clases del backend, de la base de datos, de Javalin ni de Swing.
@@ -740,8 +872,8 @@ Las pruebas del cliente arrancan el backend real en un puerto libre, sobre una b
 | Prueba | Qué comprueba |
 |---|---|
 | `AttendanceGatewayContractTest` | Disponibilidad del backend, personas, entrada con su origen, correcciones, presencia actual con su retraso, fichaje duplicado, horario no asignado y persona inexistente |
-| `QueryGatewayContractTest` | Informe con sus totales, fichajes de un día, incidencias por tipo, estado diario, auditoría y periodo fuera de la asignación |
-| `AdministrationGatewayContractTest` | Alta de personas, asignaciones y solapes, y que los cuatro tipos de horario vuelven del backend idénticos a como se enviaron |
+| `QueryGatewayContractTest` | Informe con sus totales, fichajes de un día, incidencias por tipo, el motivo de una incidencia justificada, el nombre de un festivo, estado diario, auditoría y periodo fuera de la asignación |
+| `AdministrationGatewayContractTest` | Alta de personas, asignaciones y solapes, festivos y justificaciones con sus conflictos, y que los cuatro tipos de horario vuelven del backend idénticos a como se enviaron |
 | `ClientJsonTest` | Que el JSON que envía el cliente coincide con el contrato |
 | `UnavailableBackendTest` | Que un backend que no responde se detecta sin bloquear al frontend |
 
@@ -755,8 +887,8 @@ Los tres frontends eligen personas, informan de los problemas con el backend, es
 | `view` | Las interfaces de pantalla comunes (`FeedbackDisplay`, `SuccessDisplay`, `EmployeesDisplay`, `EmployeeSelection` y `PeriodSelection`), el periodo elegido (`DateRange`), las tablas de resultados sin Swing (`ResultTable` y `ResultRow`), los textos en español (`SpanishTexts`) y el tono con el que se muestra cada resultado (`Tone`) |
 | `swing` | El aspecto visual (`DesktopLookAndFeel`), la lista genérica (`ItemSelector`) y la de personas (`EmployeeSelector`), los campos de fecha y de periodo (`DateField` y `PeriodFields`), la vista que pinta cualquier `ResultTable` (`ResultTableView`), el indicador de conexión (`BackendAvailabilityLabel`), la línea de mensajes (`MessageLabel`) y los colores de cada tono (`ToneColors`) |
 
-- **Tono.** `Tone` decide qué significa cada resultado (neutro, correcto, requiere atención o problema) sin saber nada de colores: una jornada conforme es correcta, un retraso requiere atención y una ausencia es un problema. `ToneColors` decide después el color de cada tono en Swing. Así la decisión se prueba sin abrir ninguna ventana y todas las aplicaciones colorean igual.
-- **Textos en español.** `SpanishTexts` traduce los estados, los tipos y orígenes de fichaje, las incidencias, las acciones de auditoría y los códigos de error, incluidos los de las reglas de los horarios, y da formato a fechas («miércoles 25/11/2026»), horas, tramos («12:00 a 16:00 y 20:00 a 00:00») y duraciones («7 h 04 min», «-7 h 23 min»).
+- **Tono.** `Tone` decide qué significa cada resultado (neutro, correcto, requiere atención o problema) sin saber nada de colores: una jornada conforme es correcta, un retraso requiere atención y una ausencia es un problema. Los festivos, los días justificados y las incidencias justificadas son neutros: ya no piden ninguna acción. `ToneColors` decide después el color de cada tono en Swing. Así la decisión se prueba sin abrir ninguna ventana y todas las aplicaciones colorean igual.
+- **Textos en español.** `SpanishTexts` traduce los estados, los tipos y orígenes de fichaje, las incidencias, las acciones de auditoría y los códigos de error, incluidos los de las reglas de los horarios, y da formato a fechas («miércoles 25/11/2026»), horas, tramos («12:00 a 16:00 y 20:00 a 00:00») y duraciones («7 h 04 min», «-7 h 23 min»). Un festivo se muestra con su nombre, como «Festivo (Día de Canarias)», y una incidencia justificada con su motivo, como «Ausencia de 7 h 00 min (justificada: Cita médica)».
 - **Lista genérica.** `ItemSelector` muestra cualquier lista con el texto que se le indique y, al recargarla, conserva el elemento elegido si sigue en ella. `EmployeeSelector`, la lista de personas, es un `ItemSelector`, y el frontend de definición de horarios usa otros dos: uno para los horarios y otro para sus tipos.
 - **Tablas.** `ResultTableView` pinta cualquier `ResultTable` y colorea cada fila con `ToneColors`. Cada columna se ajusta a su contenido y, si no caben todas, la última, que suele ser la del detalle, es la que cede espacio. El texto que queda cortado se ve entero al pasar el ratón por encima.
 
@@ -764,8 +896,8 @@ Los tres frontends eligen personas, informan de los problemas con el backend, es
 |---|---|
 | `ReportingBackendProblemsTest` | Que un rechazo conocido se explica en español, que uno desconocido muestra el mensaje del backend, que un backend sin conexión se marca como desconectado y que un comando correcto no muestra ningún aviso |
 | `LoadEmployeesCommandTest` | Que las personas cargadas llegan a la pantalla |
-| `SpanishTextsTest` | Que cada estado, tipo y origen de fichaje, incidencia y acción de auditoría tiene su texto, que las reglas de los horarios rechazadas por el backend se explican en español, y el formato de personas, fechas, horas, tramos, duraciones y errores |
-| `ToneTest` | El tono de cada estado diario y de cada tipo de incidencia |
+| `SpanishTextsTest` | Que cada estado, tipo y origen de fichaje, incidencia y acción de auditoría tiene su texto, que las reglas de los horarios rechazadas por el backend se explican en español, y el formato de personas, fechas, horas, tramos, duraciones, festivos, justificaciones y errores |
+| `ToneTest` | El tono de cada estado diario, de cada tipo de incidencia y de las incidencias justificadas |
 | `DateRangeTest` | Que el periodo por defecto son los catorce días que terminan en el indicado |
 | `DesktopIndependenceTest` | Que el módulo no importa clases del backend, de la base de datos ni del transporte HTTP, y que `control` y `view` no importan Swing ni AWT |
 
@@ -777,7 +909,7 @@ Es la aplicación de escritorio en la que una persona ficha su entrada y su sali
 
 - **Elegir a la persona** en una lista que se carga del backend.
 - **Fichar la entrada o la salida** con dos botones grandes. El fichaje se envía con origen `ATTENDANCE_APP` y sin hora, así que la hora la pone el reloj del backend. La ventana confirma lo registrado, por ejemplo «Entrada registrada el 25/11/2026 a las 10:00».
-- **Ver la presencia actual**: si está dentro y desde cuándo, el estado de la jornada de hoy, el horario previsto, el tiempo trabajado frente al previsto con su desviación y las incidencias del día.
+- **Ver la presencia actual**: si está dentro y desde cuándo, el estado de la jornada de hoy, con el nombre del festivo si lo es, el horario previsto, el tiempo trabajado frente al previsto con su desviación y las incidencias del día, con su motivo si están justificadas.
 - **Registrar una corrección**: un fichaje olvidado con su fecha y hora reales, en formato `dd/MM/aaaa HH:mm`. Se envía con origen `MANUAL_CORRECTION`, así que en la auditoría se distingue de un fichaje normal.
 - **Saber si hay conexión con el backend.** Si deja de responder, la ventana lo indica y basta con pulsar «Actualizar» cuando vuelva.
 
@@ -822,7 +954,7 @@ Lo que comparte con los otros frontends (la selección de personas, el decorador
 | Prueba | Qué comprueba |
 |---|---|
 | `AttendanceCommandsTest` | Con un gateway falso (`FakeAttendanceGateway`) y una pantalla que anota lo que se le muestra (`RecordingScreen`): entrada y salida con su origen, fichar sin persona elegida, corrección con su hora, corrección cancelada, «Actualizar» con y sin persona elegida y el rechazo de una entrada duplicada |
-| `PresenceSummaryTest` | Persona dentro y fuera, jornada partida con todos sus tramos, día de descanso y persona sin horario asignado |
+| `PresenceSummaryTest` | Persona dentro y fuera, jornada partida con todos sus tramos, día de descanso, festivo con su nombre, incidencias justificadas y persona sin horario asignado |
 | `FrontendIndependenceTest` | Que la aplicación no importa clases del backend, de la base de datos, de Javalin, de `java.net.http` ni de Gson, y que `control` y `view` no importan Swing ni AWT |
 
 La carga de personas, los rechazos desconocidos, el backend sin conexión y los textos en español se prueban en `presence-desktop`.
@@ -846,12 +978,12 @@ La ventana tiene una pestaña por consulta, cada una con sus filtros y un botón
 | Pestaña | Filtros | Qué muestra |
 |---|---|---|
 | Estado del día | Día | Una fila por persona con su centro, el estado de la jornada, el horario previsto, los tramos trabajados (incluida la entrada abierta, como «desde 13:00 sin salida»), el tiempo trabajado, la desviación y las incidencias. Quien no tiene horario ese día aparece como «Sin horario asignado» |
-| Resumen por persona | Persona y periodo | Las mismas columnas día a día y, debajo, los totales del periodo: tiempo previsto, trabajado, desviación y número de incidencias |
+| Resumen por persona | Persona y periodo | Las mismas columnas día a día y, debajo, los totales del periodo: tiempo previsto, trabajado, desviación y número de incidencias, indicando cuántas están justificadas |
 | Fichajes | Persona y periodo | Cada entrada y salida registrada, con su día, su hora y su origen: aplicación de asistencia, corrección manual, API HTTP o datos iniciales |
-| Incidencias | Periodo y tipo | Las incidencias de todas las personas, de todos los tipos o de uno solo, con la persona y la desviación |
-| Auditoría | Periodo | Cada alta de persona, definición o asignación de horario y fichaje, con el instante en que se registró, sobre quién y su detalle |
+| Incidencias | Periodo y tipo | Las incidencias de todas las personas, de todos los tipos o de uno solo, con la persona, la desviación y el motivo de su justificación, si la tiene |
+| Auditoría | Periodo | Cada alta de persona, definición o asignación de horario, fichaje, festivo y justificación, con el instante en que se registró, sobre quién y su detalle |
 
-Cada fila se colorea según su tono: verde lo que está en orden, naranja lo que requiere atención (retrasos, salidas tempranas, salidas pendientes, trabajo fuera de horario y correcciones manuales), rojo las ausencias y gris lo demás, como los días de descanso. «Actualizar» vuelve a cargar las personas y repite la consulta de la pestaña visible. Como en el registro de asistencia, la ventana indica si hay conexión con el backend y explica en español sus rechazos, por ejemplo un periodo que termina antes de empezar, una persona sin horario asignado o un periodo fuera de su asignación.
+Cada fila se colorea según su tono: verde lo que está en orden, naranja lo que requiere atención (retrasos, salidas tempranas, salidas pendientes, trabajo fuera de horario y correcciones manuales), rojo las ausencias y gris lo demás, como los días de descanso, los festivos y lo justificado. El estado de un festivo lleva su nombre, por ejemplo «Festivo (Natividad del Señor)». «Actualizar» vuelve a cargar las personas y repite la consulta de la pestaña visible. Como en el registro de asistencia, la ventana indica si hay conexión con el backend y explica en español sus rechazos, por ejemplo un periodo que termina antes de empezar, una persona sin horario asignado o un periodo fuera de su asignación.
 
 ### Diseño del frontend
 
@@ -897,10 +1029,10 @@ flowchart LR
 | Prueba | Qué comprueba |
 |---|---|
 | `QueryCommandsTest` | Con un gateway falso (`FakeQueryGateway`) que anota cada petición y una pantalla que anota lo que se le muestra (`RecordingScreen`): que cada consulta pide al backend el día, la persona, el periodo y el tipo elegidos y muestra la respuesta, y que el informe y los fichajes piden elegir antes una persona |
-| `DailyOverviewTableTest` | Las columnas del estado del día, una jornada con retraso, una persona sin horario y una entrada abierta detrás de los tramos cerrados |
-| `AttendanceReportSummaryTest` | El encabezado con la persona y el periodo, una fila por día con su día de la semana y los totales con y sin incidencias |
+| `DailyOverviewTableTest` | Las columnas del estado del día, una jornada con retraso, una persona sin horario, un festivo con su nombre y una entrada abierta detrás de los tramos cerrados |
+| `AttendanceReportSummaryTest` | El encabezado con la persona y el periodo, una fila por día con su día de la semana y los totales con y sin incidencias, con las justificadas contadas aparte |
 | `ClockEventsTableTest` | El día, la hora, el tipo y el origen de cada fichaje, y que las correcciones manuales destacan |
-| `IncidentsTableTest` | Que cada incidencia lleva el nombre de su persona, que se conserva el código de una persona desconocida y que una incidencia sin desviación no muestra ninguna |
+| `IncidentsTableTest` | Que cada incidencia lleva el nombre de su persona, que se conserva el código de una persona desconocida, que una incidencia sin desviación no muestra ninguna y que una justificada muestra su motivo sin destacar |
 | `AuditTrailTableTest` | El instante, la acción traducida, el sujeto y el detalle de cada entrada |
 | `FrontendIndependenceTest` | Que la aplicación no importa clases del backend, de la base de datos, de Javalin, de `java.net.http` ni de Gson, y que `control` y `view` no importan Swing ni AWT |
 
@@ -915,7 +1047,7 @@ También se comprobó con el backend real en marcha, dibujando cada pestaña en 
 
 ## Frontend de definición de horarios: `schedule-admin-app`
 
-Es la aplicación de escritorio de administración: define horarios de los cuatro tipos, los asigna a personas durante un periodo y da de alta a las personas. Solo conoce la interfaz `AdministrationGateway` de `presence-client`.
+Es la aplicación de escritorio de administración: define horarios de los cuatro tipos, los asigna a personas durante un periodo, da de alta a las personas, declara festivos y justifica incidencias. Solo conoce la interfaz `AdministrationGateway` de `presence-client`.
 
 ### Qué permite hacer
 
@@ -926,6 +1058,8 @@ La ventana tiene una pestaña por tarea. Cada una tiene arriba un formulario y d
 | Horarios | Tipo, código y nombre, y los datos propios del tipo: los días de trabajo y los tramos del horario corrido y del partido, el inicio y los días del ciclo de los turnos rotatorios o la lista de guardias | Los horarios definidos con su tipo y un detalle en español, como «De martes a domingo, de 12:00 a 16:00 y de 20:00 a 00:00», «Ciclo de 8 días desde el 09/11/2026: 2 de Mañana (07:00 a 15:00), 2 de Tarde (15:00 a 23:00)…» o «60 guardias del 11/11/2026 al 05/06/2027» |
 | Asignaciones | Persona, horario y periodo, que por defecto empieza hoy y dura un año | Los horarios asignados a la persona elegida, con su periodo y si están en vigor, terminados o pendientes de empezar. Se actualiza al elegir otra persona |
 | Personas | Código, nombre visible y centro de trabajo | Las personas dadas de alta |
+| Festivos | Fecha, nombre y centro de trabajo: «Todos los centros» o uno de los centros de las personas dadas de alta | Los festivos declarados, por fecha, con el centro en el que se aplican |
+| Justificaciones | Persona, periodo, incidencias que se justifican («Todas las incidencias» o un tipo) y motivo | Las justificaciones de la persona elegida, con su periodo, las incidencias que cubren y su motivo. Se actualiza al elegir otra persona |
 
 Al elegir el tipo de horario, el formulario muestra solo los campos de ese tipo. Cada operación confirma en verde lo que ha hecho, por ejemplo «Se ha definido el horario «Tienda» con el código shop-split.», y actualiza la tabla y las listas de las otras pestañas: un horario recién definido ya se puede asignar, y una persona recién dada de alta ya se puede elegir. Como en los otros frontends, la ventana indica si hay conexión con el backend y explica en español sus rechazos.
 
@@ -939,7 +1073,7 @@ Los tramos, los ciclos y las guardias se escriben como texto, con una notación 
 | Ciclo | Un día por línea y en orden: un turno con su nombre y su tramo, o `Descanso` | `Mañana 07:00-15:00`, `Noche 23:00-07:00`, `Descanso` |
 | Guardias | Una guardia por línea, con su fecha y su tramo. Si empieza y acaba a la misma hora, dura 24 horas | `28/11/2026 08:00-08:00` |
 
-`ScheduleNotation` lee estos textos y `ScheduleDraft` construye con ellos el `Schedule` que se envía al backend. El frontend solo comprueba el formato: si no entiende un tramo, un día del ciclo o una guardia, lo explica sin llamar al backend, por ejemplo «No se entiende el tramo «10-14». Escribe cada tramo como 08:00-15:00 y sepáralos con comas.». Las reglas de cada tipo las aplica el backend, que es quien las conoce, y la ventana traduce sus rechazos: un horario corrido con más o menos de un tramo, un partido con uno solo, ningún día de trabajo marcado, tramos, turnos o guardias que se solapan, un ciclo sin ningún turno, una lista de guardias vacía, un código repetido o una asignación que se solapa con otra de la misma persona.
+`ScheduleNotation` lee estos textos y `ScheduleDraft` construye con ellos el `Schedule` que se envía al backend. El frontend solo comprueba el formato: si no entiende un tramo, un día del ciclo o una guardia, lo explica sin llamar al backend, por ejemplo «No se entiende el tramo «10-14». Escribe cada tramo como 08:00-15:00 y sepáralos con comas.». Las reglas de cada tipo las aplica el backend, que es quien las conoce, y la ventana traduce sus rechazos: un horario corrido con más o menos de un tramo, un partido con uno solo, ningún día de trabajo marcado, tramos, turnos o guardias que se solapan, un ciclo sin ningún turno, una lista de guardias vacía, un código repetido, una asignación que se solapa con otra de la misma persona, un festivo que coincide con otro o unas incidencias que ya estaban justificadas.
 
 ### Diseño del frontend
 
@@ -960,9 +1094,9 @@ flowchart LR
 
 | Paquete | Contenido |
 |---|---|
-| `view` | Los formularios que leen los comandos (`EmployeeForm`, `ScheduleForm`, `ScheduleSelection` y `AssignmentForm`), lo que les muestran (`SchedulesDisplay` y `AssignmentsDisplay`), la notación de los horarios (`ScheduleNotation`, `ScheduleDraft` y `UnreadableScheduleException`), las tablas en español (`EmployeesTable`, `SchedulesTable` con el detalle de `ScheduleDetails` y `AssignmentsTable`) y sus textos propios (`AdministrationTexts`) |
+| `view` | Los formularios que leen los comandos (`EmployeeForm`, `ScheduleForm`, `ScheduleSelection`, `AssignmentForm`, `HolidayForm` y `JustificationForm`), lo que les muestran (`SchedulesDisplay`, `AssignmentsDisplay`, `HolidaysDisplay` y `JustificationsDisplay`), la notación de los horarios (`ScheduleNotation`, `ScheduleDraft` y `UnreadableScheduleException`), las opciones de «todos los centros» y «todas las incidencias» (`ScopeOption`), las tablas en español (`EmployeesTable`, `SchedulesTable` con el detalle de `ScheduleDetails`, `AssignmentsTable`, `HolidaysTable` y `JustificationsTable`) y sus textos propios (`AdministrationTexts`) |
 | `control` | Un comando por acción y la enumeración `AdministrationAction` |
-| `swing` | La ventana `AdministrationFrame`, una pestaña por tarea con su formulario y su tabla (`SchedulesTab`, `AssignmentsTab` y `EmployeesTab`, sobre `AdministrationTab`) y la rejilla que alinea las etiquetas de los formularios (`FormGrid`) |
+| `swing` | La ventana `AdministrationFrame`, una pestaña por tarea con su formulario y su tabla (`SchedulesTab`, `AssignmentsTab`, `EmployeesTab`, `HolidaysTab` y `JustificationsTab`, sobre `AdministrationTab`) y la rejilla que alinea las etiquetas de los formularios (`FormGrid`) |
 | raíz | `AdministrationApplication`, que crea la ventana y le conecta los comandos, y `Main`, que la arranca sobre `HttpPresenceGateway` |
 
 | Acción | Comando | Qué hace |
@@ -973,22 +1107,29 @@ flowchart LR
 | `ASSIGN_SCHEDULE` | `AssignScheduleCommand` | Asigna el horario elegido a la persona elegida durante el periodo, recarga sus asignaciones y lo confirma. Si falta la persona o el horario, lo pide sin llamar al backend |
 | `LOAD_EMPLOYEES` | `LoadEmployeesCommand`, de `presence-desktop` | Carga las personas en su tabla y en la lista de la pestaña de asignaciones |
 | `REGISTER_EMPLOYEE` | `RegisterEmployeeCommand` | Da de alta a la persona del formulario, recarga la lista y lo confirma |
+| `LOAD_HOLIDAYS` | `LoadHolidaysCommand` | Carga los festivos en su tabla |
+| `DECLARE_HOLIDAY` | `DeclareHolidayCommand` | Declara el festivo del formulario, recarga los festivos y lo confirma |
+| `SHOW_JUSTIFICATIONS` | `ShowJustificationsCommand` | Muestra las justificaciones de la persona elegida cada vez que cambia la selección |
+| `JUSTIFY_INCIDENTS` | `JustifyIncidentsCommand` | Justifica las incidencias elegidas de la persona durante el periodo, recarga sus justificaciones y lo confirma. Si falta la persona, la pide sin llamar al backend |
 
 - **El backend decide.** El frontend no repite las reglas de los horarios. Los horarios corridos y partidos se envían con el constructor común de `Schedule`, sin elegir el tipo por el número de tramos, para que sea el backend quien rechace un corrido con dos tramos o un partido con uno.
 - **Un formulario por tipo.** `SchedulesTab` guarda los campos de cada tipo en un `CardLayout` y muestra solo los del tipo elegido. `FormGrid` alinea las etiquetas de todos, así que al cambiar de tipo los campos no se mueven.
 - **La confirmación, lo último.** Cada comando muestra primero los datos recargados, lo que borra el aviso anterior, y después la confirmación. Así lo último que se lee es el resultado de la operación.
-- **Piezas compartidas.** De `presence-desktop` reutiliza la lista genérica `ItemSelector` (para los tipos de horario y los horarios), la de personas, los campos de fecha, la vista de tablas, el decorador de errores y los textos en español.
+- **Todos o uno.** Los centros de un festivo y los tipos de una justificación se eligen de una lista cuya primera opción es «Todos los centros» o «Todas las incidencias». `ScopeOption` asocia cada opción con su valor, vacío en esa primera, así que el formulario no compara textos para saber qué se eligió. Los centros se sacan de las personas dadas de alta, que es donde se definen.
+- **Piezas compartidas.** De `presence-desktop` reutiliza la lista genérica `ItemSelector` (para los tipos de horario, los horarios, los centros de trabajo y los tipos de incidencia), la de personas, los campos de fecha, la vista de tablas, el decorador de errores y los textos en español.
 
 ### Pruebas del frontend
 
 | Prueba | Qué comprueba |
 |---|---|
-| `AdministrationCommandsTest` | Con un gateway falso (`FakeAdministrationGateway`) que anota cada petición y una pantalla que anota lo que se le muestra (`RecordingScreen`): el alta de una persona, la carga y la definición de horarios con su confirmación, que un horario que no se entiende no llega al backend, las asignaciones de la persona elegida, que sin persona elegida no se piden, la asignación con su confirmación y que asignar pide elegir antes la persona y el horario |
+| `AdministrationCommandsTest` | Con un gateway falso (`FakeAdministrationGateway`) que anota cada petición y una pantalla que anota lo que se le muestra (`RecordingScreen`): el alta de una persona, la carga y la definición de horarios con su confirmación, que un horario que no se entiende no llega al backend, las asignaciones de la persona elegida, que sin persona elegida no se piden, la asignación con su confirmación, que asignar pide elegir antes la persona y el horario, la carga y la declaración de festivos, y las justificaciones de la persona elegida, de un tipo y de todas, con su confirmación |
 | `ScheduleNotationTest` | Tramos separados por comas y que acaban a medianoche, un texto vacío sin tramos, ciclos con turnos y descansos, guardias, y la explicación de un tramo mal escrito, un turno sin nombre y una fecha imposible |
 | `ScheduleDraftTest` | Que cada tipo de horario se construye con sus propios campos |
 | `ScheduleDetailsTest` | Los días de trabajo como rango, uno a uno o «todos los días», todos los tramos, los días seguidos de un ciclo agrupados y el número y las fechas de las guardias |
 | `SchedulesTableTest`, `EmployeesTableTest` y `AssignmentsTableTest` | Las columnas de cada tabla, el tipo de horario en español y la situación de cada asignación, que está en vigor también el primer y el último día |
-| `AdministrationTextsTest` | Los nombres de los tipos de horario, de los horarios y de los días de la semana |
+| `HolidaysTableTest` y `JustificationsTableTest` | Los festivos por fecha con su centro o «Todos los centros», y las justificaciones por inicio con las incidencias que cubren y su motivo |
+| `ScopeOptionTest` | Que «Todos los centros» va primero y después cada centro de las personas una sola vez y en orden, y lo mismo con «Todas las incidencias» y los tipos |
+| `AdministrationTextsTest` | Los nombres de los tipos de horario, de los horarios y de los días de la semana, y la confirmación de un festivo según dónde se aplica |
 | `FrontendIndependenceTest` | Que la aplicación no importa clases del backend, de la base de datos, de Javalin, de `java.net.http` ni de Gson, y que `control` y `view` no importan Swing ni AWT |
 
 También se comprobó con el backend real en marcha, dibujando la ventana en una imagen: se definieron un horario partido, unos turnos rotatorios y unas guardias, se dio de alta a una persona y se le asignó el horario partido, que apareció en vigor. La ventana explicó en español un tramo mal escrito, un horario partido con un solo tramo, un código de horario y otro de persona repetidos y una asignación que se solapa con la anterior. Sin backend, se marca como desconectada. Las ventanas de asistencia y de consulta se volvieron a dibujar tras pasar a `presence-desktop` las piezas que comparten.
@@ -996,7 +1137,7 @@ También se comprobó con el backend real en marcha, dibujando la ventana en una
 ### Límites conocidos del frontend
 
 - Las llamadas al backend se hacen en el hilo de Swing, como en los otros frontends.
-- No se pueden modificar ni borrar horarios, personas ni asignaciones, porque el backend no ofrece esas operaciones.
+- No se pueden modificar ni borrar horarios, personas, asignaciones, festivos ni justificaciones, porque el backend no ofrece esas operaciones.
 - Los días del ciclo y las guardias se escriben como texto: no hay un calendario para elegirlos.
 - Los formularios conservan lo escrito después de una operación correcta.
 - No hay identificación ni permisos: cualquiera que abra la aplicación puede definir y asignar horarios.

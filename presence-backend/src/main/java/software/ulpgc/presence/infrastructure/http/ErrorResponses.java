@@ -9,8 +9,10 @@ import software.ulpgc.presence.application.exceptions.AlreadyExistsException;
 import software.ulpgc.presence.application.exceptions.NotFoundException;
 import software.ulpgc.presence.domain.exceptions.DateOutsideAssignmentPeriodException;
 import software.ulpgc.presence.domain.exceptions.DomainException;
+import software.ulpgc.presence.domain.exceptions.HolidayAlreadyDeclaredException;
 import software.ulpgc.presence.domain.exceptions.InvalidClockEventException;
 import software.ulpgc.presence.domain.exceptions.OverlappingAssignmentException;
+import software.ulpgc.presence.domain.exceptions.OverlappingJustificationException;
 import software.ulpgc.presence.domain.exceptions.ScheduleNotAssignedException;
 import software.ulpgc.presence.infrastructure.http.json.ErrorJson;
 
@@ -35,6 +37,8 @@ class ErrorResponses {
         replyWith(routes, DomainException.class, BAD_REQUEST);
         replyWith(routes, InvalidClockEventException.class, CONFLICT);
         replyWith(routes, OverlappingAssignmentException.class, CONFLICT);
+        replyWith(routes, HolidayAlreadyDeclaredException.class, CONFLICT);
+        replyWith(routes, OverlappingJustificationException.class, CONFLICT);
         replyWith(routes, ScheduleNotAssignedException.class, UNPROCESSABLE);
         replyWith(routes, DateOutsideAssignmentPeriodException.class, UNPROCESSABLE);
         replyWith(routes, NotFoundException.class, NOT_FOUND);

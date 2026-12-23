@@ -1,11 +1,13 @@
 package software.ulpgc.presence.domain.model.schedule;
 
 import org.junit.jupiter.api.Test;
+import software.ulpgc.presence.domain.model.calendar.Holiday;
 import software.ulpgc.presence.domain.model.time.TimeInterval;
 
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -23,6 +25,22 @@ class ExpectedWorkdayTest {
         ExpectedWorkday restDay = ExpectedWorkday.restDay(TUESDAY);
         assertTrue(restDay.isRestDay());
         assertEquals(Duration.ZERO, restDay.expectedDuration());
+    }
+
+    @Test
+    void holidayExpectsNoWorkAndRemembersWhichHolidayItIs() {
+        Holiday holiday = Holiday.forEveryWorkCenter(TUESDAY, "Regional holiday");
+        ExpectedWorkday workday = ExpectedWorkday.holiday(holiday);
+        assertTrue(workday.isHoliday());
+        assertTrue(workday.isRestDay());
+        assertEquals(TUESDAY, workday.date());
+        assertEquals(Optional.of(holiday), workday.holiday());
+    }
+
+    @Test
+    void ordinaryWorkdayIsNoHoliday() {
+        assertFalse(new ExpectedWorkday(TUESDAY, List.of(hours(8, 15))).isHoliday());
+        assertFalse(ExpectedWorkday.restDay(TUESDAY).isHoliday());
     }
 
     @Test

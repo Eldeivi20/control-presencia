@@ -61,6 +61,22 @@ final class SqliteSchema {
                 origin TEXT NOT NULL
             )""",
             """
+            CREATE TABLE IF NOT EXISTS holidays (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                holiday_date TEXT NOT NULL,
+                name TEXT NOT NULL,
+                work_center TEXT
+            )""",
+            """
+            CREATE TABLE IF NOT EXISTS justifications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                employee_id TEXT NOT NULL REFERENCES employees (id),
+                start_date TEXT NOT NULL,
+                end_date TEXT NOT NULL,
+                incident_type TEXT CHECK (incident_type IN ('LATE_ARRIVAL', 'EARLY_DEPARTURE', 'ABSENCE', 'MISSING_CLOCK_OUT', 'WORK_OUTSIDE_SCHEDULE')),
+                reason TEXT NOT NULL
+            )""",
+            """
             CREATE TABLE IF NOT EXISTS audit_trail (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 recorded_at TEXT NOT NULL,
@@ -71,13 +87,17 @@ final class SqliteSchema {
 
     private static final List<String> INDEXES = List.of(
             "CREATE INDEX IF NOT EXISTS clock_events_by_employee_and_time ON clock_events (employee_id, occurred_at)",
+            "CREATE INDEX IF NOT EXISTS holidays_by_date ON holidays (holiday_date)",
+            "CREATE INDEX IF NOT EXISTS justifications_by_employee ON justifications (employee_id, start_date)",
             "CREATE INDEX IF NOT EXISTS audit_trail_by_time ON audit_trail (recorded_at)");
+
+    private static final List<String> APPEND_ONLY_TABLES = List.of("clock_events", "holidays", "justifications", "audit_trail");
 
     private SqliteSchema() {
     }
 
     static List<String> statements() {
-        return Stream.of(TABLES, INDEXES, appendOnly("clock_events"), appendOnly("audit_trail"))
+        return Stream.concat(Stream.of(TABLES, INDEXES), APPEND_ONLY_TABLES.stream().map(SqliteSchema::appendOnly))
                 .flatMap(List::stream)
                 .toList();
     }

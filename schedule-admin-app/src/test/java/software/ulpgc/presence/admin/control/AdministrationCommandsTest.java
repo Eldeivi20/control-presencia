@@ -4,7 +4,10 @@ import org.junit.jupiter.api.Test;
 import software.ulpgc.presence.admin.view.AdministrationTexts;
 import software.ulpgc.presence.admin.view.ScheduleDraft;
 import software.ulpgc.presence.client.model.Assignment;
+import software.ulpgc.presence.client.model.IncidentType;
+import software.ulpgc.presence.client.model.Justification;
 import software.ulpgc.presence.client.model.ScheduleType;
+import software.ulpgc.presence.desktop.view.DateRange;
 import software.ulpgc.presence.desktop.view.SpanishTexts;
 
 import java.time.LocalDate;
@@ -12,6 +15,8 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static software.ulpgc.presence.admin.control.FakeAdministrationGateway.CHRISTMAS;
+import static software.ulpgc.presence.admin.control.FakeAdministrationGateway.MEDICAL_APPOINTMENT;
 import static software.ulpgc.presence.admin.control.FakeAdministrationGateway.OFFICE;
 import static software.ulpgc.presence.admin.control.FakeAdministrationGateway.OFFICE_ASSIGNMENT;
 import static software.ulpgc.presence.admin.control.FakeAdministrationGateway.OFFICE_WORKER;
@@ -83,5 +88,58 @@ class AdministrationCommandsTest {
         new AssignScheduleCommand(gateway, screen, screen, screen, screen).execute();
         assertEquals(List.of(), gateway.requests);
         assertEquals(List.of(AdministrationTexts.NO_SCHEDULE_SELECTED, SpanishTexts.NO_EMPLOYEE_SELECTED), screen.problems);
+    }
+
+    @Test
+    void declaredHolidaysAreLoaded() {
+        new LoadHolidaysCommand(gateway, screen).execute();
+        assertEquals(List.of(List.of(CHRISTMAS)), screen.shown);
+    }
+
+    @Test
+    void declaredHolidayIsListedAndConfirmed() {
+        new DeclareHolidayCommand(gateway, screen, screen, screen).execute();
+        assertEquals(List.of("declare holiday on 2026-12-07", "holidays"), gateway.requests);
+        assertEquals(List.of(List.of(CHRISTMAS, screen.holidayToDeclare)), screen.shown);
+        assertEquals(List.of("Se ha declarado festivo el 07/12/2026 (Fiesta local) para el centro Oficina central."), screen.successes);
+    }
+
+    @Test
+    void justificationsOfTheSelectedEmployeeAreShown() {
+        new ShowJustificationsCommand(gateway, screen, screen).execute();
+        assertEquals(List.of("justifications of EMP-001"), gateway.requests);
+        assertEquals(List.of(List.of(MEDICAL_APPOINTMENT)), screen.shown);
+    }
+
+    @Test
+    void noJustificationsAreRequestedWithoutASelectedEmployee() {
+        screen.selectedEmployee = Optional.empty();
+        new ShowJustificationsCommand(gateway, screen, screen).execute();
+        assertEquals(List.of(), gateway.requests);
+    }
+
+    @Test
+    void justifiedIncidentsAreListedAndConfirmed() {
+        screen.selectedPeriod = new DateRange(LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 20));
+        new JustifyIncidentsCommand(gateway, screen, screen, screen, screen).execute();
+        Justification strike = Justification.ofEveryIncident("EMP-001", LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 20), "Huelga");
+        assertEquals(List.of("justify EMP-001 from 2026-11-20 to 2026-11-20", "justifications of EMP-001"), gateway.requests);
+        assertEquals(List.of(List.of(MEDICAL_APPOINTMENT, strike)), screen.shown);
+        assertEquals(List.of("Se ha registrado la justificación de EMP-001 del 20/11/2026 al 20/11/2026 (Todas las incidencias)."), screen.successes);
+    }
+
+    @Test
+    void justifyingKeepsTheSelectedIncidentType() {
+        screen.selectedIncidentType = Optional.of(IncidentType.LATE_ARRIVAL);
+        new JustifyIncidentsCommand(gateway, screen, screen, screen, screen).execute();
+        assertEquals(List.of("Se ha registrado la justificación de EMP-001 del 01/06/2027 al 31/12/2027 (Retraso)."), screen.successes);
+    }
+
+    @Test
+    void justifyingNeedsAnEmployee() {
+        screen.selectedEmployee = Optional.empty();
+        new JustifyIncidentsCommand(gateway, screen, screen, screen, screen).execute();
+        assertEquals(List.of(), gateway.requests);
+        assertEquals(List.of(SpanishTexts.NO_EMPLOYEE_SELECTED), screen.problems);
     }
 }
